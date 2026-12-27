@@ -19,6 +19,10 @@
 - Document owns immutable documents and evidence. Store exact document/version references.
 
 ## Development modeling
+- Follow [ADR-001](docs/architecture/ADR-001-DEVELOPMENT-OPPORTUNITY-LIFECYCLE.md), [domain vocabulary](docs/architecture/DOMAIN-VOCABULARY-AND-AGGREGATES.md), and [lifecycle/gate model](docs/architecture/LIFECYCLE-AND-GATE-MODEL.md) as the current M1 design baseline.
+- An opportunity may exist before a Real Estate subject is verified or registered; use typed references and provenance rather than copying property master data.
+- Keep gate decisions append-only and bound to exact immutable plan/scenario/evidence revisions. A changed baseline requires a successor revision and explicit re-review.
+- Handoffs to Project/Construction must be durable, idempotent and tied to one exact approved plan revision; recipient acceptance creates the recipient-owned record.
 - Distinguish opportunity, feasibility study, development proposal/brief, approved development plan, delivery project, and completed development.
 - Support multiple scenarios and revisions; do not overwrite assumptions used in an approved decision.
 - Track land assembly as references and coordination across Real Estate subjects; legal title and parcel semantics remain Real Estate/jurisdictional authority.
