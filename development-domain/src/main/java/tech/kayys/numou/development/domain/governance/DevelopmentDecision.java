@@ -81,6 +81,10 @@ public record DevelopmentDecision(
             throw new IllegalArgumentException("Gate definition revision does not match the opened gate instance");
         }
         Objects.requireNonNull(authorityRoles, "authorityRoles");
+        Objects.requireNonNull(decidedAt, "decidedAt");
+        if (decidedAt.isBefore(instance.openedAt())) {
+            throw new IllegalArgumentException("Decision cannot precede gate opening");
+        }
         if (!authorityRoles.containsAll(definition.requiredAuthorityRoles())) {
             throw new IllegalStateException("Required decision authority roles are missing");
         }
