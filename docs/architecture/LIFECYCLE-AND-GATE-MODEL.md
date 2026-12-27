@@ -1,6 +1,6 @@
 # Development Lifecycle and Gate Model
 
-**Status:** M1/M2 baseline implemented; M3 governance domain slice implemented, persistence and application enforcement pending.  
+**Status:** M1/M2 baseline and M3 governance domain/application slices implemented; database adapters and enforcement migrations pending.  
 **Normative for:** Development-owned lifecycle semantics.  
 **Not a generic workflow engine:** Workflow may execute tasks; Development owns domain state and decision invariants.
 
@@ -67,7 +67,15 @@ Conditional approval requires at least one explicit condition. Supersession crea
 
 A decision may be invalidated for future use by an authorized superseding decision, but historical facts are never deleted or rewritten. Optional validity expiry affects current eligibility; it does not erase the decision.
 
-## 7. Transition invariants
+## 7. Application command boundary
+
+`numou-development-application` reuses Foundation `ExecutionContext` and `TransactionRunner`; it does not introduce a second tenant, actor or transaction abstraction. The decision command contains the gate instance, outcome, rationale, conditions, review-opinion IDs, optional superseded decision and idempotency key. Tenant and actor identity are not command fields.
+
+The use case requires a tenant and non-anonymous actor from trusted execution context, loads the gate through a tenant-scoped repository port, resolves the exact gate-definition version, and delegates authority verification to `DecisionAuthorization`. Authority references and roles are returned by that trusted adapter, never accepted from client input. Review opinions are loaded scoped to the same tenant and feasibility case.
+
+The idempotency key is tenant-scoped and bound to a SHA-256 digest of the canonical command payload and actor. An identical retry returns the original immutable decision; reuse with a different payload is a conflict. Decision append and idempotency append must occur inside the same `TransactionRunner` transaction. Database adapters must enforce unique `(tenant_id, idempotency_key)` and unique `(tenant_id, supersedes_decision_id)` for non-null supersession references. Those database constraints and concrete adapters are not yet implemented; concurrent uniqueness failures must roll back the entire unit of work.
+
+## 8. Transition invariants
 
 1. Every command is authorized against trusted tenant and actor context at the application boundary.
 2. Every transition validates current state and expected aggregate revision (optimistic concurrency).
