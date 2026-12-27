@@ -24,8 +24,14 @@ Status: implementation is in progress. A passing CI run is required before an im
 - Acceptance: deterministic assessment snapshots, evidence integrity and authorization tests.
 
 ## M3 — Development governance
-- Implement versioned gate definitions, criteria, evidence binding, authority, quorum/decision policies, conditions, expiry and append-only decisions.
-- Integrate optional Council review without conflating independent review channels.
+- [x] Add immutable, versioned gate definitions and version-pinned gate instances.
+- [x] Bind gate instances to tenant, opportunity revision, feasibility-case revision, scenario digests and evidence source revisions.
+- [x] Add configurable required review channels, acceptable-opinion quorum, permitted outcomes and authority-role requirements.
+- [x] Add immutable decisions with rationale, conditions, effective expiry and explicit supersession references.
+- [x] Keep Council review optional and configurable through the same independent-channel policy.
+- [ ] Add persistence-level uniqueness/idempotency for active gate cycles and one-time supersession enforcement.
+- [ ] Add application authorization, tenant isolation and policy migration/compatibility tests.
+- [ ] Extend gate baseline binding to approved development-plan revisions when that aggregate is implemented.
 - Acceptance: immutable decision evidence and independent review outcomes.
 
 ## M4 — Delivery and commercialization handoffs
