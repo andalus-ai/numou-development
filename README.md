@@ -21,4 +21,4 @@ Development coordinates opportunity assessment, feasibility, development strateg
 
 Development is a domain capability, not a project-management engine or construction execution engine. Keep domain/application contracts framework-neutral, use public versioned cross-capability contracts, enforce tenant isolation and trusted actor context, and model lifecycle transitions with durable audit and event semantics.
 
-Read [AGENTS.md](AGENTS.md), [ownership and boundaries](docs/architecture/OWNERSHIP-AND-BOUNDARIES.md), and the [roadmap](docs/architecture/ROADMAP.md) before implementation.
+Read [AGENTS.md](AGENTS.md), [ownership and boundaries](docs/architecture/OWNERSHIP-AND-BOUNDARIES.md), [domain vocabulary and aggregate boundaries](docs/architecture/DOMAIN-VOCABULARY-AND-AGGREGATES.md), [lifecycle and gate model](docs/architecture/LIFECYCLE-AND-GATE-MODEL.md), [ADR-001](docs/architecture/ADR-001-DEVELOPMENT-OPPORTUNITY-LIFECYCLE.md), and the [roadmap](docs/architecture/ROADMAP.md) before implementation.
