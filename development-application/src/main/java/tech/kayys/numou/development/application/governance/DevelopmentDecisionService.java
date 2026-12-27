@@ -41,14 +41,10 @@ public final class DevelopmentDecisionService {
         this.authorization = Objects.requireNonNull(authorization, "authorization");
     }
 
-    public DevelopmentDecision record(ExecutionContext context, RecordDevelopmentDecision command,
-            List<UUID> reviewOpinionIds) {
+    public DevelopmentDecision record(ExecutionContext context, RecordDevelopmentDecision command) {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(command, "command");
-        List<UUID> opinionIds = List.copyOf(Objects.requireNonNull(reviewOpinionIds, "reviewOpinionIds"));
-        if (new java.util.HashSet<>(opinionIds).size() != opinionIds.size()) {
-            throw new IllegalArgumentException("Review opinion IDs must be unique");
-        }
+        List<UUID> opinionIds = command.reviewOpinionIds();
         var tenantId = context.requireTenant();
         if (context.actorId() == null || context.actorId().equals(ActorId.anonymous())) {
             throw new SecurityException("A trusted actor is required to record a development decision");
