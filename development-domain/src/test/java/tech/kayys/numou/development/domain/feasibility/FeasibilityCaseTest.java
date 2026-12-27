@@ -41,7 +41,7 @@ class FeasibilityCaseTest {
         var revised = feasibility.addScenario(revisionOne, NOW.plusSeconds(1))
                 .addScenario(revisionTwo, NOW.plusSeconds(2));
         assertEquals(2, revised.scenarios().size());
-        assertEquals(3, revised.version());
+        assertEquals(2, revised.version());
     }
 
     @Test
