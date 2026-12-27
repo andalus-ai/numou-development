@@ -5,6 +5,8 @@ on:
     paths:
       - "pom.xml"
       - "development-domain/**"
+      - "development-application/**"
+      - "development-application/**"
       - ".github/workflows/development-domain.yml"
   push:
     branches: [main]
