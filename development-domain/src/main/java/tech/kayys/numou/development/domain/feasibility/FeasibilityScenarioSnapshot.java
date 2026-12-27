@@ -22,24 +22,30 @@ public record FeasibilityScenarioSnapshot(
         if (revision < 1) throw new IllegalArgumentException("revision must be positive");
         Objects.requireNonNull(name, "name");
         assumptions = Map.copyOf(Objects.requireNonNull(assumptions, "assumptions"));
-        Objects.requireNonNull(sha256, "sha256");
+        String expected = digest(scenarioId, revision, name, assumptions);
+        if (!expected.equals(sha256)) {
+            throw new IllegalArgumentException("sha256 does not match the scenario snapshot content");
+        }
     }
 
     public static FeasibilityScenarioSnapshot from(FeasibilityScenario scenario) {
         Objects.requireNonNull(scenario, "scenario");
+        return new FeasibilityScenarioSnapshot(scenario.scenarioId(), scenario.revision(),
+                scenario.name(), scenario.assumptions(),
+                digest(scenario.scenarioId(), scenario.revision(), scenario.name(), scenario.assumptions()));
+    }
+
+    private static String digest(UUID scenarioId, int revision, String name, Map<String, String> assumptions) {
         StringBuilder canonical = new StringBuilder()
-                .append(scenario.scenarioId()).append('\n')
-                .append(scenario.revision()).append('\n')
-                .append(scenario.name()).append('\n');
-        new TreeMap<>(scenario.assumptions()).forEach((key, value) ->
+                .append(scenarioId).append('\n')
+                .append(revision).append('\n')
+                .append(name).append('\n');
+        new TreeMap<>(assumptions).forEach((key, value) ->
                 canonical.append(key.length()).append(':').append(key)
                         .append(value.length()).append(':').append(value).append('\n'));
         try {
-            String digest = HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256")
-                            .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
-            return new FeasibilityScenarioSnapshot(scenario.scenarioId(), scenario.revision(),
-                    scenario.name(), scenario.assumptions(), digest);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required by the Java platform", impossible);
         }
