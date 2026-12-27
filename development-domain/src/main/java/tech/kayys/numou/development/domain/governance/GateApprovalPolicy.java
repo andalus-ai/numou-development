@@ -23,9 +23,6 @@ public record GateApprovalPolicy(
         if (permittedOutcomes.isEmpty()) {
             throw new IllegalArgumentException("At least one decision outcome must be permitted");
         }
-        if (requiredChannels.contains(null) || permittedOutcomes.contains(null)) {
-            throw new IllegalArgumentException("Policy entries must not be null");
-        }
     }
 
     public static GateApprovalPolicy permissive() {
