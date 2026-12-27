@@ -56,6 +56,8 @@ class FeasibilityCaseTest {
         assertEquals(FeasibilityScenarioSnapshot.from(left).sha256(),
                 FeasibilityScenarioSnapshot.from(right).sha256());
         assertEquals(64, FeasibilityScenarioSnapshot.from(left).sha256().length());
+        assertThrows(IllegalArgumentException.class, () -> new FeasibilityScenarioSnapshot(
+                scenarioId, 1, "Base", Map.of("yield", "estimate", "zoning", "mixed"), "tampered"));
     }
 
     @Test
