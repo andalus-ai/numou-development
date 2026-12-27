@@ -5,6 +5,7 @@ Industry-neutral development lifecycle capabilities for transforming land, prope
 Development coordinates opportunity assessment, feasibility, development strategy, development gates, readiness, and transition into delivery. It complements Project, Construction, Real Estate, Finance, and Marketplace; it does not replace them.
 
 ## Ownership
+
 - Development owns the development lifecycle: opportunity, feasibility case, development brief, development strategy, phase/gate decisions, development constraints, development options, and readiness for delivery/commercialization.
 - Real Estate owns property, parcel, building, unit, and property-interest semantics.
 - Project owns generic project identity, portfolio, work breakdown, tasks, milestones, dependencies, and schedule.
@@ -35,4 +36,6 @@ Evidence binaries and authoritative property, title, planning, finance, and tech
 
 Development is a domain capability, not a project-management engine or construction execution engine. Keep domain/application contracts framework-neutral, use public versioned cross-capability contracts, enforce tenant isolation and trusted actor context, and model lifecycle transitions with durable audit and event semantics.
 
-Read AGENTS.md, ownership and boundaries, domain vocabulary and aggregate boundaries, lifecycle and gate model, ADR-001, and the roadmap before implementation.
+The first executable slice is development-domain: tenant-scoped DevelopmentOpportunity and FeasibilityCase aggregates, typed subject references, immutable scenario revisions, and explicit lifecycle transitions. It reuses Foundation's canonical DomainId and TenantId; it does not introduce a second tenancy or identifier abstraction.
+
+Read [AGENTS.md](AGENTS.md), [ownership and boundaries](docs/architecture/OWNERSHIP-AND-BOUNDARIES.md), [domain vocabulary and aggregate boundaries](docs/architecture/DOMAIN-VOCABULARY-AND-AGGREGATES.md), [lifecycle and gate model](docs/architecture/LIFECYCLE-AND-GATE-MODEL.md), [ADR-001](docs/architecture/ADR-001-DEVELOPMENT-OPPORTUNITY-LIFECYCLE.md), and the [roadmap](docs/architecture/ROADMAP.md) before implementation.
