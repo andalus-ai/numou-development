@@ -1,6 +1,6 @@
 # Development Lifecycle and Gate Model
 
-**Status:** M1 design baseline; implementation is incremental.  
+**Status:** M1/M2 baseline implemented; M3 governance domain slice implemented, persistence and application enforcement pending.  
 **Normative for:** Development-owned lifecycle semantics.  
 **Not a generic workflow engine:** Workflow may execute tasks; Development owns domain state and decision invariants.
 
@@ -18,7 +18,7 @@ Suggested feasibility case states:
 
 DRAFT → IN_REVIEW → REVIEWED → RECOMMENDED | NOT_RECOMMENDED | INCONCLUSIVE
 
-The initial domain implementation locks scenarios, evidence and constraints when a case leaves DRAFT. Review opinions can be appended while IN_REVIEW and are immutable, channel-specific records. At least one opinion is required before the case can enter REVIEWED. More detailed quorum and required-channel policies belong to versioned gate definitions, not this aggregate.
+The initial domain implementation locks scenarios, evidence and constraints when a case leaves DRAFT. Review opinions can be appended while IN_REVIEW and are immutable, channel-specific records. At least one opinion is required before the case can enter REVIEWED. Detailed quorum and required-channel policies are evaluated by versioned gate definitions, not hardcoded into this aggregate.
 
 ## 2. Evidence and constraints
 
@@ -47,17 +47,25 @@ Channels include technical, legal/title, statutory/planning, environmental, fina
 
 A Council is configurable and neutral. A Sharia Council is an optional specialization/profile. A Council opinion is not automatically a statutory permit, title certification, financing approval, construction authorization or marketplace publication approval.
 
-## 5. Gate definition
+## 5. Gate definition and gate instance
 
-A DevelopmentGateDefinition is versioned configuration containing gate code and purpose; eligible development/profile types; entry conditions and prerequisite gates; criteria set and criteria version; required evidence types and freshness rules; required review channels and authority roles; quorum/approval policy where applicable; permitted decisions and conditions; expiry/review policy; and transition effects/domain events.
+DevelopmentGateDefinition is an immutable, versioned policy record. Its current domain slice captures a stable definition ID, gate code, version, profile key, criteria version, required evidence types, required authority roles, approval policy and optional decision validity duration. A changed definition is represented by a new version; an already-open instance continues to reference its original version.
 
-A gate instance binds a specific opportunity, feasibility case, scenario revision, plan revision and subject revision set. It must not silently switch to newer revisions while review is in progress.
+GateApprovalPolicy configures required independent review channels, minimum acceptable opinion count and permitted decision outcomes. Required channels and quorum are evaluated only for approval outcomes; rejection, deferral and return-for-revision remain available when explicitly permitted. Council is an ordinary optional review channel and is not implicitly required.
+
+DevelopmentGateInstance captures an immutable baseline: tenant, gate definition ID/version, gate code, opportunity ID/version, feasibility-case ID/version, deterministic scenario snapshots, exact evidence references and opening time. It can only open for a reviewed feasibility case belonging to the same tenant and opportunity. Configured evidence types must be present and valid at opening.
+
+The first implementation does not yet pin an approved development-plan revision because that aggregate is not implemented. It also does not persist active gate-cycle uniqueness; those guarantees belong to the upcoming application/persistence slice.
 
 ## 6. Decision record
 
-A decision is append-only and contains decision ID and tenant scope; gate instance and exact aggregate revisions; outcome; authority and actor references; independent review outcomes; immutable evidence references; criteria/policy/profile versions; rationale and conditions; decided-at and effective-from/until; supersedes/corrects references; and audit correlation and command/event identifiers.
+DevelopmentDecision is an immutable decision fact containing tenant, gate instance and exact gate-definition revision; opportunity and feasibility-case IDs and aggregate versions; scenario snapshot digests and source-pinned evidence references; review opinion IDs, outcome, authority reference and declared authority roles; criteria version, rationale, conditions, decision time and optional expiry; and optional ID of the decision it supersedes.
 
-A decision may be invalidated for future use by an authorized superseding decision, but historical facts are never deleted or rewritten.
+The domain checks required authority-role declarations, permitted outcomes, configured quorum/channels, opinion chronology and that opinion evidence is pinned to the gate baseline. Authentication of the actor and proof that declared roles are trusted remain application-boundary responsibilities.
+
+Conditional approval requires at least one explicit condition. Supersession creates a new decision and leaves the prior record untouched. The persistence layer must enforce that a prior decision is superseded at most once; the in-memory factory alone cannot guarantee this under concurrency.
+
+A decision may be invalidated for future use by an authorized superseding decision, but historical facts are never deleted or rewritten. Optional validity expiry affects current eligibility; it does not erase the decision.
 
 ## 7. Transition invariants
 
