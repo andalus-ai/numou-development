@@ -112,6 +112,10 @@ public record DevelopmentDecision(
                 || !prior.opportunityId().equals(replacementInstance.opportunityId())) {
             throw new IllegalArgumentException("A successor decision must concern the same tenant, gate and opportunity");
         }
+        if (!replacementInstance.openedAt().isAfter(prior.decidedAt())
+                || !decidedAt.isAfter(prior.decidedAt())) {
+            throw new IllegalArgumentException("A superseding decision must follow the prior decision");
+        }
         DevelopmentDecision successor = decide(definition, replacementInstance, outcome,
                 authorityReference, authorityRoles, opinions, rationale, conditions, decidedAt);
         return new DevelopmentDecision(successor.decisionId(), successor.tenantId(), successor.gateInstanceId(),
