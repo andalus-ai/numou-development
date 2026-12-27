@@ -8,9 +8,10 @@ Status: proposed sequencing; no implementation milestone is claimed complete.
 - Acceptance: reviewed ownership matrix and dependency plan.
 
 ## M1 — Domain vocabulary and lifecycle
-- Define opportunity, feasibility case, development brief, plan, gate, phase, handoff, and closeout.
-- Define configurable lifecycle profiles and revision semantics.
-- Acceptance: glossary, state machine, invariants, and domain tests.
+- [x] Define opportunity, feasibility case, development brief, plan, gate, phase, handoff, and closeout.
+- [x] Define configurable lifecycle profiles and revision semantics.
+- [x] Establish opportunity/property distinction, aggregate candidates, immutable decision binding and independent review channels.
+- Acceptance: glossary, state machine, invariants, and domain tests. **Design baseline documented; domain implementation/tests remain pending.**
 
 ## M2 — Feasibility and due diligence
 - Implement versioned scenarios, assumptions, evidence references, constraints, and review records.
