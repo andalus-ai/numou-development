@@ -23,7 +23,7 @@ class DevelopmentDecisionServiceTest {
         var service = fixture.service();
         var command = fixture.command("request-1");
         var first = service.record(fixture.context(), command);
-        var replay = service.record(fixture.context(), command, List.of(fixture.opinion.opinionId()));
+        var replay = service.record(fixture.context(), command);
 
         assertEquals(first.decisionId(), replay.decisionId());
         assertEquals(1, fixture.savedDecisions.size());
@@ -34,9 +34,9 @@ class DevelopmentDecisionServiceTest {
     void rejectsIdempotencyKeyReuseWithDifferentPayload() {
         var fixture = new Fixture();
         var service = fixture.service();
-        service.record(fixture.context(), fixture.command("request-2"), List.of(fixture.opinion.opinionId()));
+        service.record(fixture.context(), fixture.command("request-2"));
         var changed = new RecordDevelopmentDecision(fixture.gate.instanceId(), GateDecisionOutcome.DEFERRED,
-                "Changed outcome", List.of(), Optional.empty(), "request-2");
+                "Changed outcome", List.of(), List.of(fixture.opinion.opinionId()), Optional.empty(), "request-2");
 
         assertThrows(DecisionCommandConflictException.class,
                 () -> service.record(fixture.context(), changed));
