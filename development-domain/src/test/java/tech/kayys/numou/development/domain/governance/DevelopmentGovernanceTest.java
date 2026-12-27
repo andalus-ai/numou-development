@@ -49,6 +49,10 @@ class DevelopmentGovernanceTest {
         assertDoesNotThrow(() -> DevelopmentDecision.decide(definition, instance,
                 GateDecisionOutcome.APPROVED, "authority:committee-7", List.of("development-approver"),
                 fixture.opinions(), "Technical review accepted", List.of(), NOW.plusSeconds(11)));
+        assertThrows(IllegalArgumentException.class, () -> DevelopmentDecision.decide(definition, instance,
+                GateDecisionOutcome.APPROVED, "authority:committee-7", List.of("development-approver"),
+                List.of(fixture.opinions().getFirst(), fixture.opinions().getFirst()),
+                "Duplicate opinion must not inflate quorum", List.of(), NOW.plusSeconds(11)));
     }
 
     @Test
