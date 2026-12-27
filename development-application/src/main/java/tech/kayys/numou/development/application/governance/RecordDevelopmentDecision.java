@@ -13,6 +13,7 @@ public record RecordDevelopmentDecision(
         GateDecisionOutcome outcome,
         String rationale,
         List<String> conditions,
+        List<UUID> reviewOpinionIds,
         Optional<UUID> supersedesDecisionId,
         String idempotencyKey) {
 
@@ -22,6 +23,10 @@ public record RecordDevelopmentDecision(
         rationale = requireText(rationale, "rationale");
         conditions = List.copyOf(Objects.requireNonNull(conditions, "conditions"));
         conditions.forEach(condition -> requireText(condition, "condition"));
+        reviewOpinionIds = List.copyOf(Objects.requireNonNull(reviewOpinionIds, "reviewOpinionIds"));
+        if (new java.util.HashSet<>(reviewOpinionIds).size() != reviewOpinionIds.size()) {
+            throw new IllegalArgumentException("reviewOpinionIds must be unique");
+        }
         supersedesDecisionId = Objects.requireNonNull(supersedesDecisionId, "supersedesDecisionId");
         idempotencyKey = requireText(idempotencyKey, "idempotencyKey");
     }
