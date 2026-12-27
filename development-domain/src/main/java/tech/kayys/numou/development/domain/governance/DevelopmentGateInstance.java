@@ -63,6 +63,9 @@ public record DevelopmentGateInstance(
                 && feasibilityCase.status() != FeasibilityStatus.RECOMMENDED) {
             throw new IllegalStateException("Gate review requires a reviewed feasibility case");
         }
+        if (openedAt.isBefore(opportunity.updatedAt()) || openedAt.isBefore(feasibilityCase.updatedAt())) {
+            throw new IllegalArgumentException("Gate opening time must not precede its source revisions");
+        }
         for (String requiredType : definition.requiredEvidenceTypes()) {
             boolean present = feasibilityCase.evidence().stream()
                     .anyMatch(reference -> reference.evidenceType().equals(requiredType)
