@@ -15,5 +15,6 @@
     <description>Development lifecycle, feasibility, decision and delivery coordination capability.</description>
     <modules>
         <module>development-domain</module>
+        <module>development-application</module>
     </modules>
 </project>
