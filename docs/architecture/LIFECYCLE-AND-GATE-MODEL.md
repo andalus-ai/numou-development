@@ -1,7 +1,7 @@
 # Development Lifecycle and Gate Model
 
-**Status:** M1 design baseline  
-**Normative for:** Development-owned lifecycle semantics  
+**Status:** M1/M2 baseline implemented; M3 governance domain slice implemented, persistence and application enforcement pending.  
+**Normative for:** Development-owned lifecycle semantics.  
 **Not a generic workflow engine:** Workflow may execute tasks; Development owns domain state and decision invariants.
 
 ## 1. Lifecycle model
@@ -10,76 +10,64 @@ The lifecycle is a configurable graph of state transitions, not a mandatory line
 
 Suggested opportunity states:
 
-`CAPTURED → SCREENING → QUALIFIED | DECLINED | ON_HOLD`
+CAPTURED → SCREENING → QUALIFIED | DECLINED | ON_HOLD
 
 A qualified opportunity may progress to one or more feasibility cases. Declined and on-hold opportunities retain their history; reopening is an explicit authorized transition with rationale.
 
 Suggested feasibility case states:
 
-`DRAFT → IN_REVIEW → REVIEWED → RECOMMENDED | NOT_RECOMMENDED | INCONCLUSIVE`
+DRAFT → IN_REVIEW → REVIEWED → RECOMMENDED | NOT_RECOMMENDED | INCONCLUSIVE
 
-A case can be reopened only by creating a new assessment revision or an explicitly governed review cycle. Scenario revisions are immutable once submitted to a gate.
+The initial domain implementation locks scenarios, evidence and constraints when a case leaves DRAFT. Review opinions can be appended while IN_REVIEW and are immutable, channel-specific records. At least one opinion is required before the case can enter REVIEWED. Detailed quorum and required-channel policies are evaluated by versioned gate definitions, not hardcoded into this aggregate.
 
-Suggested plan states:
+## 2. Evidence and constraints
 
-`DRAFT → IN_REVIEW → APPROVED | REJECTED | WITHDRAWN → SUPERSEDED`
+An evidence reference identifies its owning capability, evidence type, source ID, source revision, content digest, observation time and optional validity end. Development stores the reference and provenance, not the binary/document or authoritative source record.
 
-Approval is bound to an exact plan revision and exact scenario/evidence set. Any material change creates a new revision and invalidates downstream readiness that depended on the superseded baseline, according to the configured profile.
+Evidence freshness is evaluated relative to the decision/review time and configured policy. A reference being present does not prove that its contents are legally sufficient, technically correct, or accepted by an authority.
 
-Suggested handoff states:
+Constraints record a category, severity, description and optional supporting evidence reference. A constraint is not itself a legal, planning or engineering determination. Supporting evidence must already be attached to the feasibility case.
 
-`PREPARED → REQUESTED → ACCEPTED | REJECTED | FAILED_RETRYABLE → RECONCILIATION_REQUIRED → COMPLETED`
+## 3. Scenario snapshots
 
-A handoff is completed only after the receiving capability confirms acceptance with a stable recipient reference. A timeout is not a rejection and does not justify creating a duplicate Project or Construction record.
+A scenario revision is immutable. A deterministic SHA-256 snapshot is derived from the scenario ID, revision, name and assumptions in canonical key order. The snapshot digest is verified on construction. Material assumption changes require a new sequential scenario revision; a submitted scenario is never edited in place.
 
-## 2. Gate definition
-
-A DevelopmentGateDefinition is versioned configuration containing:
-- gate code and purpose;
-- eligible development/profile types;
-- entry conditions and prerequisite gates;
-- criteria set and criteria version;
-- required evidence types and freshness rules;
-- required review channels and authority roles;
-- quorum/approval policy where applicable;
-- permitted decisions and decision conditions;
-- expiry/review policy;
-- transition effects and emitted domain events.
-
-A gate instance binds a specific opportunity, feasibility case, scenario revision, plan revision and subject revision set. It must not silently switch to newer revisions while review is in progress.
-
-## 3. Decision record
-
-A decision is append-only and contains:
-- decision ID and tenant scope;
-- gate instance and exact aggregate revisions;
-- decision outcome (approved, rejected, deferred, conditional, or returned-for-revision);
-- authority and actor references;
-- independent review outcomes;
-- evidence references including immutable Document version IDs;
-- criteria/policy/profile versions;
-- rationale and conditions;
-- decided-at and effective-from/until;
-- supersedes/corrects references, where relevant;
-- audit correlation and command/event identifiers.
-
-A decision may be invalidated for future use by an authorized superseding decision, but historical facts are never deleted or rewritten.
+These snapshots establish reproducible scenario input identity. They do not claim that an external financial, engineering, planning or environmental calculation has been independently reproduced.
 
 ## 4. Independent review channels
 
-A gate can require multiple independent channels. Examples include technical, legal/title, statutory/planning, environmental, financial, safety, commercial, community and optional Council review.
+A review opinion binds:
+- reviewer reference and independent channel;
+- outcome and rationale;
+- criteria version and review round;
+- exact IDs of evidence attached to the case;
+- review timestamp.
 
-The gate coordinator records whether each required channel has completed and whether its opinion satisfies the configured rule. It does not reinterpret or manufacture the authority's opinion.
+Channels include technical, legal/title, statutory/planning, environmental, financial, safety, commercial, community, optional Council and other. The domain records opinions without pretending to verify reviewer authority; authorization and role checks belong at the application boundary.
 
 A Council is configurable and neutral. A Sharia Council is an optional specialization/profile. A Council opinion is not automatically a statutory permit, title certification, financing approval, construction authorization or marketplace publication approval.
 
-## 5. Profile and policy versioning
+## 5. Gate definition and gate instance
 
-A lifecycle profile is selected for a development case and pinned to a version. Policy changes do not silently rewrite in-flight cases. An authorized migration may move a case to a newer profile, recording the prior and new profile versions, migration reason, actor and affected gates.
+DevelopmentGateDefinition is an immutable, versioned policy record. Its current domain slice captures a stable definition ID, gate code, version, profile key, criteria version, required evidence types, required authority roles, approval policy and optional decision validity duration. A changed definition is represented by a new version; an already-open instance continues to reference its original version.
 
-Jurisdictional and sector rules are extension profiles. Do not hardcode a single country's permitting sequence, a single religious interpretation, or one development business model into the core domain.
+GateApprovalPolicy configures required independent review channels, minimum acceptable opinion count and permitted decision outcomes. Required channels and quorum are evaluated only for approval outcomes; rejection, deferral and return-for-revision remain available when explicitly permitted. Council is an ordinary optional review channel and is not implicitly required.
 
-## 6. Transition invariants
+DevelopmentGateInstance captures an immutable baseline: tenant, gate definition ID/version, gate code, opportunity ID/version, feasibility-case ID/version, deterministic scenario snapshots, exact evidence references and opening time. It can only open for a reviewed feasibility case belonging to the same tenant and opportunity. Configured evidence types must be present and valid at opening.
+
+The first implementation does not yet pin an approved development-plan revision because that aggregate is not implemented. It also does not persist active gate-cycle uniqueness; those guarantees belong to the upcoming application/persistence slice.
+
+## 6. Decision record
+
+DevelopmentDecision is an immutable decision fact containing tenant, gate instance and exact gate-definition revision; opportunity and feasibility-case IDs and aggregate versions; scenario snapshot digests and source-pinned evidence references; review opinion IDs, outcome, authority reference and declared authority roles; criteria version, rationale, conditions, decision time and optional expiry; and optional ID of the decision it supersedes.
+
+The domain checks required authority-role declarations, permitted outcomes, configured quorum/channels, opinion chronology and that opinion evidence is pinned to the gate baseline. Authentication of the actor and proof that declared roles are trusted remain application-boundary responsibilities.
+
+Conditional approval requires at least one explicit condition. Supersession creates a new decision and leaves the prior record untouched. The persistence layer must enforce that a prior decision is superseded at most once; the in-memory factory alone cannot guarantee this under concurrency.
+
+A decision may be invalidated for future use by an authorized superseding decision, but historical facts are never deleted or rewritten. Optional validity expiry affects current eligibility; it does not erase the decision.
+
+## 7. Transition invariants
 
 1. Every command is authorized against trusted tenant and actor context at the application boundary.
 2. Every transition validates current state and expected aggregate revision (optimistic concurrency).
