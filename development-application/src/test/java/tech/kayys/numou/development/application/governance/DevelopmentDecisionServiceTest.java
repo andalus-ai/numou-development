@@ -22,7 +22,7 @@ class DevelopmentDecisionServiceTest {
         var fixture = new Fixture();
         var service = fixture.service();
         var command = fixture.command("request-1");
-        var first = service.record(fixture.context(), command, List.of(fixture.opinion.opinionId()));
+        var first = service.record(fixture.context(), command);
         var replay = service.record(fixture.context(), command, List.of(fixture.opinion.opinionId()));
 
         assertEquals(first.decisionId(), replay.decisionId());
@@ -39,7 +39,7 @@ class DevelopmentDecisionServiceTest {
                 "Changed outcome", List.of(), Optional.empty(), "request-2");
 
         assertThrows(DecisionCommandConflictException.class,
-                () -> service.record(fixture.context(), changed, List.of(fixture.opinion.opinionId())));
+                () -> service.record(fixture.context(), changed));
         assertEquals(1, fixture.savedDecisions.size());
     }
 
@@ -49,11 +49,11 @@ class DevelopmentDecisionServiceTest {
         var service = fixture.service();
         var missingTenant = ExecutionContext.builder().actorId(ActorId.of("user-1")).now(NOW).build();
         assertThrows(IllegalStateException.class,
-                () -> service.record(missingTenant, fixture.command("request-3"), List.of()));
+                () -> service.record(missingTenant, fixture.command("request-3")));
 
         var anonymous = ExecutionContext.builder().tenantId(fixture.tenant).now(NOW).build();
         assertThrows(SecurityException.class,
-                () -> service.record(anonymous, fixture.command("request-4"), List.of()));
+                () -> service.record(anonymous, fixture.command("request-4")));
         assertTrue(fixture.savedDecisions.isEmpty());
     }
 
@@ -62,7 +62,7 @@ class DevelopmentDecisionServiceTest {
         var fixture = new Fixture();
         var service = fixture.service();
         assertThrows(IllegalArgumentException.class,
-                () -> service.record(fixture.context(), fixture.command("request-5"), List.of(UUID.randomUUID())));
+                () -> service.record(fixture.context(), fixture.command("request-5", List.of(UUID.randomUUID()))));
         assertTrue(fixture.savedDecisions.isEmpty());
     }
 
@@ -96,8 +96,12 @@ class DevelopmentDecisionServiceTest {
         }
 
         RecordDevelopmentDecision command(String key) {
+            return command(key, List.of(opinion.opinionId()));
+        }
+
+        RecordDevelopmentDecision command(String key, List<UUID> opinionIds) {
             return new RecordDevelopmentDecision(gate.instanceId(), GateDecisionOutcome.APPROVED,
-                    "Approved against pinned baseline", List.of(), Optional.empty(), key);
+                    "Approved against pinned baseline", List.of(), opinionIds, Optional.empty(), key);
         }
 
         DevelopmentDecisionService service() {
