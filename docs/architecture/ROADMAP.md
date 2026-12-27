@@ -1,6 +1,6 @@
 # Numou Development Roadmap
 
-Status: proposed sequencing; no implementation milestone is claimed complete.
+Status: implementation is beginning with the framework-neutral domain slice; production readiness is not claimed.
 
 ## M0 — Ownership and integration audit
 - Audit Real Estate, Project, Construction, Finance, Budget, Asset, Marketplace, Partnership, CRM, Document, and Workflow.
@@ -11,12 +11,14 @@ Status: proposed sequencing; no implementation milestone is claimed complete.
 - [x] Define opportunity, feasibility case, development brief, plan, gate, phase, handoff, and closeout.
 - [x] Define configurable lifecycle profiles and revision semantics.
 - [x] Establish opportunity/property distinction, aggregate candidates, immutable decision binding and independent review channels.
-- Acceptance: glossary, state machine, invariants, and domain tests. **Design baseline documented; domain implementation/tests remain pending.**
+- [x] Implement initial DevelopmentOpportunity and FeasibilityCase domain aggregates with tenant-scoped identity, typed subject references, explicit transitions, and immutable scenario revisions.
+- [x] Add domain unit tests and a CI workflow against canonical Numou Foundation contracts.
+- Acceptance: lifecycle invariants are executable and tested. CI evidence must pass before marking the milestone complete.
 
 ## M2 — Feasibility and due diligence
-- Implement versioned scenarios, assumptions, evidence references, constraints, and review records.
+- Extend versioned scenarios with evidence references, constraints, review records, and reproducible snapshots.
 - Distinguish estimates from authoritative budgets and actuals.
-- Acceptance: deterministic/reproducible scenario snapshots and authorization tests.
+- Acceptance: deterministic scenario snapshots and authorization tests.
 
 ## M3 — Development governance
 - Implement gate criteria, evidence binding, authority, decisions, conditions, and expiry/review.
