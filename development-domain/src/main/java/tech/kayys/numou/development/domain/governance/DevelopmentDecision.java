@@ -80,9 +80,6 @@ public record DevelopmentDecision(
                 || !definition.gateCode().equals(instance.gateCode())) {
             throw new IllegalArgumentException("Gate definition revision does not match the opened gate instance");
         }
-        if (!instance.tenantId().equals(instance.tenantId())) {
-            throw new IllegalArgumentException("Gate instance tenant mismatch");
-        }
         Objects.requireNonNull(authorityRoles, "authorityRoles");
         if (!authorityRoles.containsAll(definition.requiredAuthorityRoles())) {
             throw new IllegalStateException("Required decision authority roles are missing");
@@ -91,6 +88,14 @@ public record DevelopmentDecision(
         definition.approvalPolicy().validate(outcome, reviewList);
         if (reviewList.stream().anyMatch(opinion -> opinion.reviewedAt().isAfter(decidedAt))) {
             throw new IllegalArgumentException("Decision cannot precede a bound review opinion");
+        }
+        if (reviewList.stream().flatMap(opinion -> opinion.evidenceIds().stream())
+                .anyMatch(id -> instance.evidence().stream().noneMatch(reference -> reference.evidenceId().equals(id)))) {
+            throw new IllegalArgumentException("Review opinions must cite evidence pinned to this gate instance");
+        }
+        if (definition.requiredEvidenceTypes().stream().anyMatch(required -> instance.evidence().stream()
+                .noneMatch(reference -> reference.evidenceType().equals(required)))) {
+            throw new IllegalStateException("Gate instance does not contain all required evidence types");
         }
         return create(instance, outcome, authorityReference, authorityRoles, reviewList,
                 definition.criteriaVersion(), rationale, conditions, decidedAt, definition.decisionValidity(),
