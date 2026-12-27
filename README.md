@@ -24,9 +24,12 @@ The framework-neutral development-domain module currently includes:
 - Immutable, sequentially versioned feasibility scenarios and deterministic SHA-256 snapshots.
 - Evidence references pinned to source revisions and content digests, with optional validity windows.
 - Categorized feasibility constraints and immutable, channel-specific review opinions tied to criteria versions and attached evidence.
+- Immutable, versioned gate definitions and gate instances pinned to opportunity/feasibility revisions, scenario digests and source evidence.
+- Configurable gate approval policies for required review channels, acceptable-opinion quorum and permitted outcomes; Council is optional.
+- Append-only decision records with authority-role declarations, rationale, conditions, optional validity expiry and explicit supersession references.
 - Guarded lifecycle transitions and unit tests for these invariants.
 
-Evidence binaries and authoritative property, title, planning, finance, and technical records remain with their owning capabilities. A feasibility recommendation is not a budget approval, statutory permit, title certification, or construction authorization.
+Evidence binaries and authoritative property, title, planning, finance, and technical records remain with their owning capabilities. A feasibility recommendation is not a budget approval, statutory permit, title certification, or construction authorization. Application authorization, persistence-level idempotency, concurrency controls and cross-tenant isolation remain subsequent implementation work.
 
 ## Architecture
 
