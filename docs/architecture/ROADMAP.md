@@ -1,6 +1,6 @@
 # Numou Development Roadmap
 
-Status: proposed sequencing; no implementation milestone is claimed complete.
+Status: implementation is in progress. A passing CI run is required before an implementation milestone is considered complete.
 
 ## M0 — Ownership and integration audit
 - Audit Real Estate, Project, Construction, Finance, Budget, Asset, Marketplace, Partnership, CRM, Document, and Workflow.
@@ -11,16 +11,21 @@ Status: proposed sequencing; no implementation milestone is claimed complete.
 - [x] Define opportunity, feasibility case, development brief, plan, gate, phase, handoff, and closeout.
 - [x] Define configurable lifecycle profiles and revision semantics.
 - [x] Establish opportunity/property distinction, aggregate candidates, immutable decision binding and independent review channels.
-- Acceptance: glossary, state machine, invariants, and domain tests. **Design baseline documented; domain implementation/tests remain pending.**
+- [x] Implement tenant-scoped DevelopmentOpportunity and FeasibilityCase aggregates using canonical Foundation identity/tenant contracts.
+- [x] Implement typed external subject references and explicit opportunity lifecycle transitions.
+- Acceptance: domain tests and CI evidence.
 
 ## M2 — Feasibility and due diligence
-- Implement versioned scenarios, assumptions, evidence references, constraints, and review records.
-- Distinguish estimates from authoritative budgets and actuals.
-- Acceptance: deterministic/reproducible scenario snapshots and authorization tests.
+- [x] Implement immutable, sequential scenario revisions and deterministic SHA-256 scenario snapshots.
+- [x] Implement source-revision/content-digest evidence references and optional evidence validity windows.
+- [x] Implement categorized constraints and immutable independent review opinions tied to criteria versions and evidence IDs.
+- [ ] Add reproducible case-level assessment snapshots and evidence freshness policies by review channel.
+- [ ] Add authorization and cross-tenant isolation tests at the application boundary.
+- Acceptance: deterministic assessment snapshots, evidence integrity and authorization tests.
 
 ## M3 — Development governance
-- Implement gate criteria, evidence binding, authority, decisions, conditions, and expiry/review.
-- Integrate optional Council review without conflating decision channels.
+- Implement versioned gate definitions, criteria, evidence binding, authority, quorum/decision policies, conditions, expiry and append-only decisions.
+- Integrate optional Council review without conflating independent review channels.
 - Acceptance: immutable decision evidence and independent review outcomes.
 
 ## M4 — Delivery and commercialization handoffs
