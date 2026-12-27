@@ -2,11 +2,10 @@
 
 Industry-neutral development lifecycle capabilities for transforming land, property, or other development opportunities into governed, deliverable development programs.
 
-Development coordinates opportunity assessment, feasibility, development strategy, land assembly references, approvals, phase planning, commercialization readiness, and transition into delivery. It complements Project, Construction, Real Estate, Finance, and Marketplace; it does not replace them.
+Development coordinates opportunity assessment, feasibility, development strategy, development gates, readiness, and transition into delivery. It complements Project, Construction, Real Estate, Finance, and Marketplace; it does not replace them.
 
 ## Ownership
-
-- Development owns the development lifecycle: opportunity, feasibility case, development brief, development strategy, phase/gate decisions, development constraints, land assembly coordination, development options, and readiness for delivery/commercialization.
+- Development owns the development lifecycle: opportunity, feasibility case, development brief, development strategy, phase/gate decisions, development constraints, development options, and readiness for delivery/commercialization.
 - Real Estate owns property, parcel, building, unit, and property-interest semantics.
 - Project owns generic project identity, portfolio, work breakdown, tasks, milestones, dependencies, and schedule.
 - Construction owns construction-specific WBS, BOQ, quantity surveying, site execution, variations, claims, certification, HSE, QA/QC, and handover.
@@ -17,8 +16,20 @@ Development coordinates opportunity assessment, feasibility, development strateg
 - Partnership owns multi-party collaboration relationships and partner participation.
 - CRM owns sales leads, opportunities, and customer relationships.
 
+## Implemented domain slice
+
+The framework-neutral development-domain module currently includes:
+- Tenant-scoped DevelopmentOpportunity and FeasibilityCase aggregates using canonical Foundation DomainId and TenantId.
+- Typed references to externally owned subjects, including unverified leads that predate registered property records.
+- Immutable, sequentially versioned feasibility scenarios and deterministic SHA-256 snapshots.
+- Evidence references pinned to source revisions and content digests, with optional validity windows.
+- Categorized feasibility constraints and immutable, channel-specific review opinions tied to criteria versions and attached evidence.
+- Guarded lifecycle transitions and unit tests for these invariants.
+
+Evidence binaries and authoritative property, title, planning, finance, and technical records remain with their owning capabilities. A feasibility recommendation is not a budget approval, statutory permit, title certification, or construction authorization.
+
 ## Architecture
 
 Development is a domain capability, not a project-management engine or construction execution engine. Keep domain/application contracts framework-neutral, use public versioned cross-capability contracts, enforce tenant isolation and trusted actor context, and model lifecycle transitions with durable audit and event semantics.
 
-Read [AGENTS.md](AGENTS.md), [ownership and boundaries](docs/architecture/OWNERSHIP-AND-BOUNDARIES.md), [domain vocabulary and aggregate boundaries](docs/architecture/DOMAIN-VOCABULARY-AND-AGGREGATES.md), [lifecycle and gate model](docs/architecture/LIFECYCLE-AND-GATE-MODEL.md), [ADR-001](docs/architecture/ADR-001-DEVELOPMENT-OPPORTUNITY-LIFECYCLE.md), and the [roadmap](docs/architecture/ROADMAP.md) before implementation.
+Read AGENTS.md, ownership and boundaries, domain vocabulary and aggregate boundaries, lifecycle and gate model, ADR-001, and the roadmap before implementation.
