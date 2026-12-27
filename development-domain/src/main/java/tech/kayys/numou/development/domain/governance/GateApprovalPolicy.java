@@ -43,15 +43,19 @@ public record GateApprovalPolicy(
                 && outcome != GateDecisionOutcome.APPROVED_WITH_CONDITIONS) return;
 
         Set<ReviewChannel> acceptableChannels = EnumSet.noneOf(ReviewChannel.class);
-        int acceptableCount = 0;
+        java.util.Set<String> acceptableReviewers = new java.util.HashSet<>();
+        java.util.Set<java.util.UUID> opinionIds = new java.util.HashSet<>();
         for (ReviewOpinion opinion : opinions) {
+            if (!opinionIds.add(opinion.opinionId())) {
+                throw new IllegalArgumentException("A review opinion cannot be counted more than once");
+            }
             if (opinion.outcome() == ReviewOutcome.ACCEPTABLE
                     || opinion.outcome() == ReviewOutcome.ACCEPTABLE_WITH_CONDITIONS) {
-                acceptableCount++;
+                acceptableReviewers.add(opinion.reviewerReference());
                 acceptableChannels.add(opinion.channel());
             }
         }
-        if (acceptableCount < minimumAcceptableOpinions) {
+        if (acceptableReviewers.size() < minimumAcceptableOpinions) {
             throw new IllegalStateException("Minimum acceptable review opinion count was not met");
         }
         if (!acceptableChannels.containsAll(requiredChannels)) {
