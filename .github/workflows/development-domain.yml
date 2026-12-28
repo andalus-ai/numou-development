@@ -1,16 +1,18 @@
-name: Development Domain
+name: Development Domain and Application
 
 on:
   pull_request:
     paths:
       - "pom.xml"
       - "development-domain/**"
+      - "development-application/**"
       - ".github/workflows/development-domain.yml"
   push:
     branches: [main]
     paths:
       - "pom.xml"
       - "development-domain/**"
+      - "development-application/**"
       - ".github/workflows/development-domain.yml"
   workflow_dispatch:
 
@@ -18,12 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: development-domain-${{ github.ref }}
+  group: development-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   validate:
-    name: Validate Maven reactor and domain invariants
+    name: Validate Maven reactor and governance use cases
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -56,5 +58,5 @@ jobs:
       - name: Validate Development reactor
         run: mvn -B -ntp -f pom.xml validate
 
-      - name: Run Development domain tests
-        run: mvn -B -ntp -f pom.xml -pl development-domain -am test
+      - name: Run Development domain and application tests
+        run: mvn -B -ntp -f pom.xml -pl development-domain,development-application -am test
