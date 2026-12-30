@@ -7,7 +7,7 @@ The PostgreSQL adapter owns durable storage for two application ports:
 - GovernanceRepositories.Decisions: immutable DevelopmentDecision snapshots.
 - GovernanceRepositories.Idempotency: immutable command-key to payload-digest/decision mappings.
 
-The decision snapshot is stored as JSONB so the full domain fact remains intact, while relational columns expose the fields needed for tenant-scoped keys, gate history, and supersession constraints. The JSON payload is not a substitute for relational constraints.
+The decision snapshot is stored as JSONB so the full domain fact remains intact, while relational columns expose the fields needed for tenant-scoped keys, gate history, and supersession constraints. The JSON payload is not a substitute for the relational constraints.
 
 Gate definitions, gate instances, and review opinions are not copied into this adapter. Their ports remain separately composed against their owning durable stores.
 
@@ -17,11 +17,26 @@ The Flyway migration enforces tenant-scoped primary keys, UNIQUE (tenant_id, ide
 
 All adapter reads include the trusted TenantId in the SQL predicate. Tenant IDs are never accepted from command payloads.
 
-## Transaction composition requirement
+## Transaction boundary
 
-DevelopmentDecisionService executes decision append and idempotency append inside Foundation TransactionRunner. The production composition must supply a transaction-managed PostgreSQL DataSource enlisted in that same transaction (for example, the host's JTA-managed datasource). The adapter intentionally does not open, commit, or roll back an independent transaction.
+DevelopmentJdbcTransactionRunner implements Foundation's synchronous TransactionRunner in the PostgreSQL adapter. A single outer execute() opens one JDBC connection, disables auto-commit, and binds that connection to the synchronous unit of work. Both decision and idempotency repositories obtain their connection through this runner; neither repository opens or commits its own connection.
 
-The current PostgreSQL schema tests verify constraints and trigger behavior against PostgreSQL. They do not yet prove that a specific runtime composition enlists both repository calls in one transaction. That remains a deployment-level integration acceptance criterion.
+The unit of work commits only after the application operation returns successfully. A repository SQL failure marks the transaction rollback-only. A nested unit-of-work failure also marks the outer transaction rollback-only, even if application code catches the nested exception. Any uncaught runtime failure rolls back the connection. Repository access outside an active unit of work is rejected.
+
+This is an adapter-local JDBC transaction boundary, not a JTA bridge. The runtime composition must inject this same runner into DevelopmentDecisionService and must not assume that an unrelated JTA transaction automatically enlists the adapter connection. If a future host requires JTA coordination across multiple resources, introduce and verify an explicit adapter integration for that transaction manager rather than silently mixing transaction models.
+
+## Verification
+
+PostgreSQL integration tests cover:
+- rollback of multiple writes made through the shared connection;
+- nested failure marking the outer transaction rollback-only;
+- successful commit of multiple writes;
+- tenant-scoped idempotency uniqueness;
+- one-successor supersession uniqueness;
+- append-only decision and idempotency records;
+- tenant-qualified decision lookup predicates.
+
+These tests exercise the actual PostgreSQL server configured by the CI service. They do not yet test concurrent application-service retries with real gate/review repository adapters; those remain follow-up work.
 
 ## Operational constraints
 
