@@ -78,5 +78,5 @@ jobs:
       - name: Validate Development reactor
         run: mvn -B -ntp -f pom.xml validate
 
-      - name: Run Development domain and application tests
+      - name: Run Development domain, application and PostgreSQL adapter tests
         run: mvn -B -ntp -f pom.xml -pl development-domain,development-application,development-postgres-adapter -am test
