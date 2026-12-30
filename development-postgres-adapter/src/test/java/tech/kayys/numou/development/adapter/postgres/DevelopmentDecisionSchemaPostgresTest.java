@@ -118,7 +118,7 @@ class DevelopmentDecisionSchemaPostgresTest {
         UUID caseId = UUID.randomUUID();
         UUID opinion = UUID.randomUUID();
         String payload = """
-                {"opinionId":"%s","reviewerReference":"reviewer-1","channel":"INTERNAL",
+                {"opinionId":"%s","reviewerReference":"reviewer-1","channel":"TECHNICAL",
                  "outcome":"ACCEPTABLE","rationale":"Reviewed","criteriaVersion":"v1",
                  "reviewRound":1,"evidenceIds":[],"reviewedAt":"2026-12-30T10:00:00Z"}
                 """.formatted(opinion);
