@@ -109,17 +109,39 @@ class DevelopmentDecisionSchemaPostgresTest {
     }
 
     private void insertGateInstance(UUID tenant, UUID gate) throws Exception {
-        execute("INSERT INTO development_gate_definition"
-                + "(definition_id, definition_version, gate_code, profile_key, criteria_version, definition_payload) VALUES ('"
-                + gate + "', 1, 'GATE', 'default', 'criteria-v1', '{\\"definitionId\\":\\"" + gate
-                + "\\",\\"version\\":1,\\"gateCode\\":\\"GATE\\"}'::jsonb)");
-        execute("INSERT INTO development_gate_instance"
-                + "(tenant_id, gate_instance_id, gate_definition_id, gate_definition_version, gate_code, opportunity_id,"
-                + " opportunity_version, feasibility_case_id, feasibility_case_version, opened_at, gate_instance_payload)"
-                + " VALUES ('" + tenant + "', '" + gate + "', '" + gate + "', 1, 'GATE', '"
-                + UUID.randomUUID() + "', 1, '" + UUID.randomUUID() + "', 1, CURRENT_TIMESTAMP,"
-                + " '{\\"instanceId\\":\\"" + gate + "\\",\\"tenantId\\":{\\"value\\":\\"" + tenant
-                + "\\"},\\"gateDefinitionId\\":\\"" + gate + "\\",\\"gateDefinitionVersion\\":1}'::jsonb)");
+        String definitionPayload = """
+                {"definitionId":"%s","version":1,"gateCode":"GATE"}
+                """.formatted(gate);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO development_gate_definition
+                         (definition_id, definition_version, gate_code, profile_key, criteria_version, definition_payload)
+                     VALUES (?, 1, 'GATE', 'default', 'criteria-v1', CAST(? AS JSONB))
+                     """)) {
+            statement.setObject(1, gate);
+            statement.setString(2, definitionPayload);
+            statement.executeUpdate();
+        }
+
+        String instancePayload = """
+                {"instanceId":"%s","tenantId":{"value":"%s"},"gateDefinitionId":"%s","gateDefinitionVersion":1}
+                """.formatted(gate, tenant, gate);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO development_gate_instance
+                         (tenant_id, gate_instance_id, gate_definition_id, gate_definition_version, gate_code,
+                          opportunity_id, opportunity_version, feasibility_case_id, feasibility_case_version,
+                          opened_at, gate_instance_payload)
+                     VALUES (?, ?, ?, 1, 'GATE', ?, 1, ?, 1, CURRENT_TIMESTAMP, CAST(? AS JSONB))
+                     """)) {
+            statement.setObject(1, tenant);
+            statement.setObject(2, gate);
+            statement.setObject(3, gate);
+            statement.setObject(4, UUID.randomUUID());
+            statement.setObject(5, UUID.randomUUID());
+            statement.setString(6, instancePayload);
+            statement.executeUpdate();
+        }
     }
 
     private void insertIdempotency(UUID tenant, String key, UUID decision) throws Exception {
