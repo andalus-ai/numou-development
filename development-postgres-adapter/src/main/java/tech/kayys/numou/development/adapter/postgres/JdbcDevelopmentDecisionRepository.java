@@ -14,6 +14,8 @@ import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
 /** PostgreSQL repository with tenant predicates on every decision read. */
 @ApplicationScoped
@@ -58,7 +60,7 @@ public class JdbcDevelopmentDecisionRepository implements GovernanceRepositories
             statement.setObject(2, decision.decisionId());
             statement.setObject(3, decision.gateInstanceId());
             statement.setObject(4, decision.supersedesDecisionId().orElse(null));
-            statement.setObject(5, decision.decidedAt());
+            statement.setObject(5, OffsetDateTime.ofInstant(decision.decidedAt(), ZoneOffset.UTC));
             statement.setString(6, codec.encode(decision));
             statement.executeUpdate();
         } catch (SQLException e) {
