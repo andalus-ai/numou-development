@@ -6,6 +6,8 @@ on:
       - "pom.xml"
       - "development-domain/**"
       - "development-application/**"
+      - "development-postgres-adapter/**"
+      - "development-postgres-adapter/**"
       - ".github/workflows/development-domain.yml"
   push:
     branches: [main]
@@ -59,4 +61,4 @@ jobs:
         run: mvn -B -ntp -f pom.xml validate
 
       - name: Run Development domain and application tests
-        run: mvn -B -ntp -f pom.xml -pl development-domain,development-application -am test
+        run: mvn -B -ntp -f pom.xml -pl development-domain,development-application,development-postgres-adapter -am test
