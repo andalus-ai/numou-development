@@ -12,7 +12,11 @@ CREATE TABLE IF NOT EXISTS development_decision (
         REFERENCES development_decision (tenant_id, decision_id)
         ON DELETE RESTRICT,
     CONSTRAINT ck_development_decision_payload_object
-        CHECK (jsonb_typeof(decision_payload) = 'object')
+        CHECK (jsonb_typeof(decision_payload) = 'object'),
+    CONSTRAINT ck_development_decision_payload_identity
+        CHECK (COALESCE(decision_payload->>'decisionId', '') = decision_id::text
+           AND COALESCE(decision_payload #>> '{tenantId,value}', '') = tenant_id::text
+           AND COALESCE(decision_payload->>'gateInstanceId', '') = gate_instance_id::text)
 );
 
 CREATE INDEX IF NOT EXISTS ix_development_decision_gate_history
