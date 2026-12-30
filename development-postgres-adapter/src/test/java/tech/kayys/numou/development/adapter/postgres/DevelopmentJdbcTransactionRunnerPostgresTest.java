@@ -34,6 +34,20 @@ class DevelopmentJdbcTransactionRunnerPostgresTest {
                         probe_group UUID NOT NULL
                     )
                     """);
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS development_uow_parent (
+                        parent_id UUID PRIMARY KEY
+                    )
+                    """);
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS development_uow_deferred_child (
+                        child_id UUID PRIMARY KEY,
+                        parent_id UUID NOT NULL,
+                        CONSTRAINT development_uow_deferred_parent_fk
+                            FOREIGN KEY (parent_id) REFERENCES development_uow_parent(parent_id)
+                            DEFERRABLE INITIALLY DEFERRED
+                    )
+                    """);
         }
     }
 
@@ -109,6 +123,37 @@ class DevelopmentJdbcTransactionRunnerPostgresTest {
         });
 
         assertEquals(2, count(group));
+    }
+
+    @Test
+    void commitConstraintFailureRollsBackAndSurfacesFailure() throws Exception {
+        UUID child = UUID.randomUUID();
+        UUID missingParent = UUID.randomUUID();
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () ->
+                transactions.execute(() -> transactions.withConnection(connection -> {
+                    try (var statement = connection.prepareStatement(
+                            "INSERT INTO development_uow_deferred_child (child_id, parent_id) VALUES (?, ?)")) {
+                        statement.setObject(1, child);
+                        statement.setObject(2, missingParent);
+                        statement.executeUpdate();
+                    }
+                    return null;
+                })));
+        assertTrue(failure.getMessage().contains("commit failed"));
+        assertEquals(0, countDeferredChild(child));
+    }
+
+    private int countDeferredChild(UUID child) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "SELECT count(*) FROM development_uow_deferred_child WHERE child_id = ?")) {
+            statement.setObject(1, child);
+            try (var rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
     }
 
     private void insert(UUID id, UUID group) {
