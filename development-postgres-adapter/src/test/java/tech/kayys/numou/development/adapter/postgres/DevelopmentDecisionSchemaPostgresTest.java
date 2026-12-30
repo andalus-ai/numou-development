@@ -40,6 +40,15 @@ class DevelopmentDecisionSchemaPostgresTest {
                 statement.execute(migration);
             }
         }
+        try (InputStream stream = getClass().getResourceAsStream(
+                "/db/migration/V2__development_gate_and_review_snapshots.sql")) {
+            assertNotNull(stream, "gate and review migration must be on the test classpath");
+            String migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute(migration);
+            }
+        }
     }
 
     @Test
@@ -87,8 +96,57 @@ class DevelopmentDecisionSchemaPostgresTest {
         assertEquals(1, countDecision(owner, decision));
     }
 
+    @Test
+    void gateDefinitionsAndInstancesAreAppendOnlyAndTenantScoped() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID gate = UUID.randomUUID();
+        insertGateInstance(tenant, gate);
+
+        assertThrows(SQLException.class, () -> execute(
+                "UPDATE development_gate_definition SET criteria_version = 'changed' WHERE definition_id = '"
+                        + gate + "' AND definition_version = 1"));
+        assertThrows(SQLException.class, () -> execute(
+                "DELETE FROM development_gate_instance WHERE tenant_id = '" + tenant
+                        + "' AND gate_instance_id = '" + gate + "'"));
+        assertEquals(0, count("SELECT count(*) FROM development_gate_instance WHERE tenant_id = '"
+                + UUID.randomUUID() + "' AND gate_instance_id = '" + gate + "'"));
+    }
+
+    @Test
+    void reviewOpinionsAreScopedToTenantAndCaseAndAppendOnly() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID caseId = UUID.randomUUID();
+        UUID opinion = UUID.randomUUID();
+        String payload = """
+                {"opinionId":"%s","reviewerReference":"reviewer-1","channel":"TECHNICAL",
+                 "outcome":"ACCEPTABLE","rationale":"Reviewed","criteriaVersion":"v1",
+                 "reviewRound":1,"evidenceIds":[],"reviewedAt":"2026-12-30T10:00:00Z"}
+                """.formatted(opinion);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO development_review_opinion
+                         (tenant_id, feasibility_case_id, opinion_id, reviewed_at, opinion_payload)
+                     VALUES (?, ?, ?, CURRENT_TIMESTAMP, CAST(? AS JSONB))
+                     """)) {
+            statement.setObject(1, tenant);
+            statement.setObject(2, caseId);
+            statement.setObject(3, opinion);
+            statement.setString(4, payload);
+            statement.executeUpdate();
+        }
+
+        assertEquals(1, count("SELECT count(*) FROM development_review_opinion WHERE tenant_id = '"
+                + tenant + "' AND feasibility_case_id = '" + caseId + "' AND opinion_id = '" + opinion + "'"));
+        assertEquals(0, count("SELECT count(*) FROM development_review_opinion WHERE tenant_id = '"
+                + UUID.randomUUID() + "' AND feasibility_case_id = '" + caseId + "' AND opinion_id = '" + opinion + "'"));
+        assertThrows(SQLException.class, () -> execute(
+                "DELETE FROM development_review_opinion WHERE tenant_id = '" + tenant
+                        + "' AND feasibility_case_id = '" + caseId + "' AND opinion_id = '" + opinion + "'"));
+    }
+
     private UUID insertDecision(UUID tenant, UUID gate, UUID supersedes) throws Exception {
         UUID id = UUID.randomUUID();
+        insertGateInstance(tenant, gate);
         String sql = "INSERT INTO development_decision"
                 + "(tenant_id, decision_id, gate_instance_id, supersedes_decision_id, decided_at, decision_payload)"
                 + " VALUES ('" + tenant + "', '" + id + "', '" + gate + "', "
@@ -96,6 +154,42 @@ class DevelopmentDecisionSchemaPostgresTest {
                 + ", CURRENT_TIMESTAMP, '{\"decisionId\":\"" + id + "\",\"tenantId\":{\"value\":\"" + tenant + "\"},\"gateInstanceId\":\"" + gate + "\"}'::jsonb)";
         execute(sql);
         return id;
+    }
+
+    private void insertGateInstance(UUID tenant, UUID gate) throws Exception {
+        String definitionPayload = """
+                {"definitionId":"%s","version":1,"gateCode":"GATE"}
+                """.formatted(gate);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO development_gate_definition
+                         (definition_id, definition_version, gate_code, profile_key, criteria_version, definition_payload)
+                     VALUES (?, 1, 'GATE', 'default', 'criteria-v1', CAST(? AS JSONB))
+                     """)) {
+            statement.setObject(1, gate);
+            statement.setString(2, definitionPayload);
+            statement.executeUpdate();
+        }
+
+        String instancePayload = """
+                {"instanceId":"%s","tenantId":{"value":"%s"},"gateDefinitionId":"%s","gateDefinitionVersion":1}
+                """.formatted(gate, tenant, gate);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO development_gate_instance
+                         (tenant_id, gate_instance_id, gate_definition_id, gate_definition_version, gate_code,
+                          opportunity_id, opportunity_version, feasibility_case_id, feasibility_case_version,
+                          opened_at, gate_instance_payload)
+                     VALUES (?, ?, ?, 1, 'GATE', ?, 1, ?, 1, CURRENT_TIMESTAMP, CAST(? AS JSONB))
+                     """)) {
+            statement.setObject(1, tenant);
+            statement.setObject(2, gate);
+            statement.setObject(3, gate);
+            statement.setObject(4, UUID.randomUUID());
+            statement.setObject(5, UUID.randomUUID());
+            statement.setString(6, instancePayload);
+            statement.executeUpdate();
+        }
     }
 
     private void insertIdempotency(UUID tenant, String key, UUID decision) throws Exception {
