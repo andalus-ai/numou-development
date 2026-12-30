@@ -93,7 +93,7 @@ class DevelopmentDecisionSchemaPostgresTest {
                 + "(tenant_id, decision_id, gate_instance_id, supersedes_decision_id, decided_at, decision_payload)"
                 + " VALUES ('" + tenant + "', '" + id + "', '" + gate + "', "
                 + (supersedes == null ? "NULL" : "'" + supersedes + "'")
-                + ", CURRENT_TIMESTAMP, '{\"decisionId\":\"" + id + "\"}'::jsonb)";
+                + ", CURRENT_TIMESTAMP, '{\"decisionId\":\"" + id + "\",\"tenantId\":{\"value\":\"" + tenant + "\"},\"gateInstanceId\":\"" + gate + "\"}'::jsonb)";
         execute(sql);
         return id;
     }
