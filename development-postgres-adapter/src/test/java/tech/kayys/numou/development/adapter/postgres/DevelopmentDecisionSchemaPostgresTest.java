@@ -96,6 +96,54 @@ class DevelopmentDecisionSchemaPostgresTest {
         assertEquals(1, countDecision(owner, decision));
     }
 
+    @Test
+    void gateDefinitionsAndInstancesAreAppendOnlyAndTenantScoped() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID gate = UUID.randomUUID();
+        insertGateInstance(tenant, gate);
+
+        assertThrows(SQLException.class, () -> execute(
+                "UPDATE development_gate_definition SET criteria_version = 'changed' WHERE definition_id = '"
+                        + gate + "' AND definition_version = 1"));
+        assertThrows(SQLException.class, () -> execute(
+                "DELETE FROM development_gate_instance WHERE tenant_id = '" + tenant
+                        + "' AND gate_instance_id = '" + gate + "'"));
+        assertEquals(0, count("SELECT count(*) FROM development_gate_instance WHERE tenant_id = '"
+                + UUID.randomUUID() + "' AND gate_instance_id = '" + gate + "'"));
+    }
+
+    @Test
+    void reviewOpinionsAreScopedToTenantAndCaseAndAppendOnly() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID caseId = UUID.randomUUID();
+        UUID opinion = UUID.randomUUID();
+        String payload = """
+                {"opinionId":"%s","reviewerReference":"reviewer-1","channel":"INTERNAL",
+                 "outcome":"ACCEPTABLE","rationale":"Reviewed","criteriaVersion":"v1",
+                 "reviewRound":1,"evidenceIds":[],"reviewedAt":"2026-12-30T10:00:00Z"}
+                """.formatted(opinion);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO development_review_opinion
+                         (tenant_id, feasibility_case_id, opinion_id, reviewed_at, opinion_payload)
+                     VALUES (?, ?, ?, CURRENT_TIMESTAMP, CAST(? AS JSONB))
+                     """)) {
+            statement.setObject(1, tenant);
+            statement.setObject(2, caseId);
+            statement.setObject(3, opinion);
+            statement.setString(4, payload);
+            statement.executeUpdate();
+        }
+
+        assertEquals(1, count("SELECT count(*) FROM development_review_opinion WHERE tenant_id = '"
+                + tenant + "' AND feasibility_case_id = '" + caseId + "' AND opinion_id = '" + opinion + "'"));
+        assertEquals(0, count("SELECT count(*) FROM development_review_opinion WHERE tenant_id = '"
+                + UUID.randomUUID() + "' AND feasibility_case_id = '" + caseId + "' AND opinion_id = '" + opinion + "'"));
+        assertThrows(SQLException.class, () -> execute(
+                "DELETE FROM development_review_opinion WHERE tenant_id = '" + tenant
+                        + "' AND feasibility_case_id = '" + caseId + "' AND opinion_id = '" + opinion + "'"));
+    }
+
     private UUID insertDecision(UUID tenant, UUID gate, UUID supersedes) throws Exception {
         UUID id = UUID.randomUUID();
         insertGateInstance(tenant, gate);
