@@ -51,7 +51,12 @@ public class DevelopmentJdbcTransactionRunner implements TransactionRunner {
                     connection.rollback();
                     throw new IllegalStateException("Development JDBC transaction was marked rollback-only");
                 }
-                connection.commit();
+                try {
+                    connection.commit();
+                } catch (SQLException commitFailure) {
+                    rollback(connection, commitFailure);
+                    throw new IllegalStateException("Development JDBC transaction commit failed", commitFailure);
+                }
                 return result;
             } catch (RuntimeException | Error failure) {
                 rollback(connection, failure);
