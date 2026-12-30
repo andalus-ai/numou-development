@@ -40,6 +40,15 @@ class DevelopmentDecisionSchemaPostgresTest {
                 statement.execute(migration);
             }
         }
+        try (InputStream stream = getClass().getResourceAsStream(
+                "/db/migration/V2__development_gate_and_review_snapshots.sql")) {
+            assertNotNull(stream, "gate and review migration must be on the test classpath");
+            String migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute(migration);
+            }
+        }
     }
 
     @Test
@@ -89,6 +98,7 @@ class DevelopmentDecisionSchemaPostgresTest {
 
     private UUID insertDecision(UUID tenant, UUID gate, UUID supersedes) throws Exception {
         UUID id = UUID.randomUUID();
+        insertGateInstance(tenant, gate);
         String sql = "INSERT INTO development_decision"
                 + "(tenant_id, decision_id, gate_instance_id, supersedes_decision_id, decided_at, decision_payload)"
                 + " VALUES ('" + tenant + "', '" + id + "', '" + gate + "', "
@@ -96,6 +106,20 @@ class DevelopmentDecisionSchemaPostgresTest {
                 + ", CURRENT_TIMESTAMP, '{\"decisionId\":\"" + id + "\",\"tenantId\":{\"value\":\"" + tenant + "\"},\"gateInstanceId\":\"" + gate + "\"}'::jsonb)";
         execute(sql);
         return id;
+    }
+
+    private void insertGateInstance(UUID tenant, UUID gate) throws Exception {
+        execute("INSERT INTO development_gate_definition"
+                + "(definition_id, definition_version, gate_code, profile_key, criteria_version, definition_payload) VALUES ('"
+                + gate + "', 1, 'GATE', 'default', 'criteria-v1', '{\\"definitionId\\":\\"" + gate
+                + "\\",\\"version\\":1,\\"gateCode\\":\\"GATE\\"}'::jsonb)");
+        execute("INSERT INTO development_gate_instance"
+                + "(tenant_id, gate_instance_id, gate_definition_id, gate_definition_version, gate_code, opportunity_id,"
+                + " opportunity_version, feasibility_case_id, feasibility_case_version, opened_at, gate_instance_payload)"
+                + " VALUES ('" + tenant + "', '" + gate + "', '" + gate + "', 1, 'GATE', '"
+                + UUID.randomUUID() + "', 1, '" + UUID.randomUUID() + "', 1, CURRENT_TIMESTAMP,"
+                + " '{\\"instanceId\\":\\"" + gate + "\\",\\"tenantId\\":{\\"value\\":\\"" + tenant
+                + "\\"},\\"gateDefinitionId\\":\\"" + gate + "\\",\\"gateDefinitionVersion\\":1}'::jsonb)");
     }
 
     private void insertIdempotency(UUID tenant, String key, UUID decision) throws Exception {
