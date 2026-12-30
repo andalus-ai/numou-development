@@ -44,6 +44,23 @@ class DevelopmentDecisionServiceTest {
     }
 
     @Test
+    void distinguishesPayloadsThatWouldCollideUnderDelimiterConcatenation() {
+        var fixture = new Fixture();
+        var service = fixture.service();
+        var first = new RecordDevelopmentDecision(fixture.gate.instanceId(), GateDecisionOutcome.APPROVED,
+                "Approved|condition", List.of("later"), List.of(fixture.opinion.opinionId()),
+                Optional.empty(), "request-canonical");
+        var second = new RecordDevelopmentDecision(fixture.gate.instanceId(), GateDecisionOutcome.APPROVED,
+                "Approved", List.of("condition|later"), List.of(fixture.opinion.opinionId()),
+                Optional.empty(), "request-canonical");
+
+        service.record(fixture.context(), first);
+        assertThrows(DecisionCommandConflictException.class,
+                () -> service.record(fixture.context(), second));
+        assertEquals(1, fixture.savedDecisions.size());
+    }
+
+    @Test
     void rejectsMissingTenantAndAnonymousActorBeforePersistence() {
         var fixture = new Fixture();
         var service = fixture.service();
