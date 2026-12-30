@@ -33,7 +33,7 @@ The framework-neutral development-domain module currently includes:
 - Atomic decision/idempotency write contract and database uniqueness requirements for one-time supersession.
 - Domain and application unit tests for these invariants.
 
-Evidence binaries and authoritative property, title, planning, finance, and technical records remain with their owning capabilities. A feasibility recommendation is not a budget approval, statutory permit, title certification, or construction authorization. The application use case enforces trusted-context presence and delegates role authorization to a platform adapter. Database adapters, durable uniqueness constraints, transaction integration tests, concurrency tests and full cross-tenant isolation verification remain subsequent work.
+Evidence binaries and authoritative property, title, planning, finance, and technical records remain with their owning capabilities. A feasibility recommendation is not a budget approval, statutory permit, title certification, or construction authorization. The application use case enforces trusted-context presence and delegates role authorization to a platform adapter. The PostgreSQL adapter currently persists decision facts and idempotency records only. Gate definitions, gate instances and review opinions remain owned by their existing repository ports and require composition-specific adapters. The adapter assumes the host supplies a transaction-managed DataSource so decision and idempotency inserts participate in the same Foundation TransactionRunner transaction. PostgreSQL schema tests cover database constraints; end-to-end concurrent transaction tests and runtime composition verification remain subsequent work.
 
 ## Architecture
 
