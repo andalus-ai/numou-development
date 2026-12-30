@@ -33,8 +33,9 @@ Status: implementation is in progress. A passing CI run is required before an im
 - [x] Require trusted tenant and non-anonymous actor context; delegate authority resolution to a pluggable authorization port.
 - [x] Add tenant-scoped repository ports and payload-digest idempotency with replay and conflicting-key detection.
 - [x] Define atomic decision/idempotency persistence and database uniqueness contracts for one-time supersession.
-- [ ] Implement database adapters and migrations for idempotency uniqueness and one-time supersession enforcement.
-- [ ] Add transaction integration, authorization denial, concurrency and full cross-tenant isolation tests.
+- [x] Implement PostgreSQL decision/idempotency adapters and migrations for idempotency uniqueness and one-time supersession enforcement.
+- [x] Add PostgreSQL transaction integration tests for shared-connection commit/rollback and nested rollback-only behavior.
+- [ ] Add application-service concurrency/retry, authorization-denial and full cross-tenant isolation tests.
 - [ ] Extend gate baseline binding to approved development-plan revisions when that aggregate is implemented.
 - Acceptance: immutable decision evidence and independent review outcomes.
 
@@ -44,5 +45,5 @@ Status: implementation is in progress. A passing CI run is required before an im
 - Acceptance: idempotent retries, crash recovery, reconciliation, and contract tests.
 
 ## M5 — Production readiness
-- Add PostgreSQL adapters, forward-only migrations, transactional outbox/inbox, metrics, runbooks, and clean consumer build evidence.
+- Add remaining PostgreSQL adapters for gate definitions, gate instances and review opinions; add forward-only migrations, transactional outbox/inbox, metrics, runbooks, and clean consumer build evidence.
 - Acceptance: real database integration tests, tenant/concurrency tests, and security review.
