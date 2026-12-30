@@ -16,5 +16,6 @@
     <modules>
         <module>development-domain</module>
         <module>development-application</module>
+        <module>development-postgres-adapter</module>
     </modules>
 </project>

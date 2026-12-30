@@ -6,6 +6,7 @@ on:
       - "pom.xml"
       - "development-domain/**"
       - "development-application/**"
+      - "development-postgres-adapter/**"
       - ".github/workflows/development-domain.yml"
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - "pom.xml"
       - "development-domain/**"
       - "development-application/**"
+      - "development-postgres-adapter/**"
       - ".github/workflows/development-domain.yml"
   workflow_dispatch:
 
@@ -27,6 +29,24 @@ jobs:
   validate:
     name: Validate Maven reactor and governance use cases
     runs-on: ubuntu-24.04
+    env:
+      DEVELOPMENT_TEST_DB_URL: jdbc:postgresql://localhost:5432/development_test
+      DEVELOPMENT_TEST_DB_USER: postgres
+      DEVELOPMENT_TEST_DB_PASSWORD: postgres
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: development_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d development_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     timeout-minutes: 20
     steps:
       - name: Checkout Development
@@ -58,5 +78,5 @@ jobs:
       - name: Validate Development reactor
         run: mvn -B -ntp -f pom.xml validate
 
-      - name: Run Development domain and application tests
-        run: mvn -B -ntp -f pom.xml -pl development-domain,development-application -am test
+      - name: Run Development domain, application and PostgreSQL adapter tests
+        run: mvn -B -ntp -f pom.xml -pl development-domain,development-application,development-postgres-adapter -am test

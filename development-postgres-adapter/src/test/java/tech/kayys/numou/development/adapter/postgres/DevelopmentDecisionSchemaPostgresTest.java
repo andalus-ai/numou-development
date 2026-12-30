@@ -1,0 +1,132 @@
+package tech.kayys.numou.development.adapter.postgres;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.Assumptions;
+import org.postgresql.ds.PGSimpleDataSource;
+
+import javax.sql.DataSource;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class DevelopmentDecisionSchemaPostgresTest {
+    private DataSource dataSource;
+
+    @BeforeAll
+    void migrateSchema() throws Exception {
+        String url = System.getenv("DEVELOPMENT_TEST_DB_URL");
+        Assumptions.assumeTrue(url != null && !url.isBlank(),
+                "PostgreSQL integration environment is not configured");
+        PGSimpleDataSource postgres = new PGSimpleDataSource();
+        postgres.setURL(url);
+        postgres.setUser(System.getenv().getOrDefault("DEVELOPMENT_TEST_DB_USER", "postgres"));
+        postgres.setPassword(System.getenv().getOrDefault("DEVELOPMENT_TEST_DB_PASSWORD", "postgres"));
+        dataSource = postgres;
+
+        try (InputStream stream = getClass().getResourceAsStream(
+                "/db/migration/V1__development_governance_decisions.sql")) {
+            assertNotNull(stream, "governance migration must be on the test classpath");
+            String migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute(migration);
+            }
+        }
+    }
+
+    @Test
+    void idempotencyKeyIsUniqueWithinTenantButReusableAcrossTenants() throws Exception {
+        UUID tenantA = UUID.randomUUID();
+        UUID tenantB = UUID.randomUUID();
+        UUID decisionA = insertDecision(tenantA, UUID.randomUUID(), null);
+        UUID decisionB = insertDecision(tenantB, UUID.randomUUID(), null);
+        insertIdempotency(tenantA, "request-1", decisionA);
+        insertIdempotency(tenantB, "request-1", decisionB);
+
+        assertThrows(SQLException.class, () -> insertIdempotency(tenantA, "request-1", decisionA));
+        assertEquals(1, countIdempotency(tenantA, "request-1"));
+        assertEquals(1, countIdempotency(tenantB, "request-1"));
+    }
+
+    @Test
+    void onlyOneSuccessorCanSupersedeADecision() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID original = insertDecision(tenant, UUID.randomUUID(), null);
+        insertDecision(tenant, UUID.randomUUID(), original);
+        assertThrows(SQLException.class, () -> insertDecision(tenant, UUID.randomUUID(), original));
+    }
+
+    @Test
+    void decisionAndIdempotencyRowsAreAppendOnly() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID decision = insertDecision(tenant, UUID.randomUUID(), null);
+        insertIdempotency(tenant, "immutable", decision);
+
+        assertThrows(SQLException.class, () -> execute(
+                "UPDATE development_decision SET decision_payload = '{\"changed\":true}'::jsonb"
+                        + " WHERE tenant_id = '" + tenant + "' AND decision_id = '" + decision + "'"));
+        assertThrows(SQLException.class, () -> execute(
+                "DELETE FROM development_decision_idempotency WHERE tenant_id = '" + tenant
+                        + "' AND idempotency_key = 'immutable'"));
+    }
+
+    @Test
+    void tenantPredicateCannotResolveAnotherTenantsDecision() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID otherTenant = UUID.randomUUID();
+        UUID decision = insertDecision(owner, UUID.randomUUID(), null);
+        assertEquals(0, countDecision(otherTenant, decision));
+        assertEquals(1, countDecision(owner, decision));
+    }
+
+    private UUID insertDecision(UUID tenant, UUID gate, UUID supersedes) throws Exception {
+        UUID id = UUID.randomUUID();
+        String sql = "INSERT INTO development_decision"
+                + "(tenant_id, decision_id, gate_instance_id, supersedes_decision_id, decided_at, decision_payload)"
+                + " VALUES ('" + tenant + "', '" + id + "', '" + gate + "', "
+                + (supersedes == null ? "NULL" : "'" + supersedes + "'")
+                + ", CURRENT_TIMESTAMP, '{\"decisionId\":\"" + id + "\",\"tenantId\":{\"value\":\"" + tenant + "\"},\"gateInstanceId\":\"" + gate + "\"}'::jsonb)";
+        execute(sql);
+        return id;
+    }
+
+    private void insertIdempotency(UUID tenant, String key, UUID decision) throws Exception {
+        execute("INSERT INTO development_decision_idempotency"
+                + "(tenant_id, idempotency_key, payload_digest, decision_id) VALUES ('"
+                + tenant + "', '" + key + "', '" + "a".repeat(64) + "', '" + decision + "')");
+    }
+
+    private int countIdempotency(UUID tenant, String key) throws Exception {
+        return count("SELECT count(*) FROM development_decision_idempotency WHERE tenant_id = '"
+                + tenant + "' AND idempotency_key = '" + key + "'");
+    }
+
+    private int countDecision(UUID tenant, UUID decision) throws Exception {
+        return count("SELECT count(*) FROM development_decision WHERE tenant_id = '"
+                + tenant + "' AND decision_id = '" + decision + "'");
+    }
+
+    private int count(String sql) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement();
+             var rows = statement.executeQuery(sql)) {
+            rows.next();
+            return rows.getInt(1);
+        }
+    }
+
+    private void execute(String sql) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+}
