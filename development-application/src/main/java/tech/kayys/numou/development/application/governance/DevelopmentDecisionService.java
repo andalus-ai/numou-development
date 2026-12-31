@@ -95,17 +95,41 @@ public final class DevelopmentDecisionService {
 
     private static String payloadDigest(ExecutionContext context, RecordDevelopmentDecision command,
             List<UUID> opinionIds) {
-        String canonical = String.join("|",
-                context.tenantId().toString(), context.actorId().value(),
-                command.gateInstanceId().toString(), command.outcome().name(),
-                command.rationale(), String.join("\u001f", command.conditions()),
-                command.supersedesDecisionId().map(UUID::toString).orElse(""),
-                opinionIds.stream().map(UUID::toString).sorted().reduce((a, b) -> a + "," + b).orElse(""));
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            updateField(digest, context.tenantId().toString());
+            updateField(digest, context.actorId().value());
+            updateField(digest, command.gateInstanceId().toString());
+            updateField(digest, command.outcome().name());
+            updateField(digest, command.rationale());
+            updateList(digest, command.conditions());
+            updateField(digest, command.supersedesDecisionId().map(UUID::toString).orElse(""));
+            updateList(digest, opinionIds.stream().map(UUID::toString).sorted().toList());
+            return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required by the Java runtime", impossible);
         }
+    }
+
+    /**
+     * Length-prefix every UTF-8 field so user-controlled delimiters cannot make
+     * distinct command payloads share the same canonical byte representation.
+     */
+    private static void updateField(MessageDigest digest, String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        digest.update((byte) (bytes.length >>> 24));
+        digest.update((byte) (bytes.length >>> 16));
+        digest.update((byte) (bytes.length >>> 8));
+        digest.update((byte) bytes.length);
+        digest.update(bytes);
+    }
+
+    private static void updateList(MessageDigest digest, List<String> values) {
+        int size = values.size();
+        digest.update((byte) (size >>> 24));
+        digest.update((byte) (size >>> 16));
+        digest.update((byte) (size >>> 8));
+        digest.update((byte) size);
+        values.forEach(value -> updateField(digest, value));
     }
 }
