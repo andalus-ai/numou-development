@@ -69,7 +69,8 @@ class DevelopmentDecisionSchemaPostgresTest {
 
     @Test
     void idempotencyRepositorySurfacesUniqueRaceForFreshTransactionRecovery() throws Exception {
-        UUID tenant = UUID.randomUUID();
+        var tenantId = tech.kayys.numou.foundation.domain.tenant.TenantId.generate();
+        UUID tenant = tenantId.value();
         UUID decision = insertDecision(tenant, UUID.randomUUID(), null);
         insertIdempotency(tenant, "race-key", decision);
 
@@ -77,8 +78,7 @@ class DevelopmentDecisionSchemaPostgresTest {
         var repository = new JdbcDevelopmentDecisionIdempotencyRepository(runner);
         var failure = assertThrows(IdempotencyKeyAlreadyExistsException.class,
                 () -> runner.execute(() -> {
-                    repository.append(tech.kayys.numou.foundation.domain.tenant.TenantId.of(tenant.toString()),
-                            "race-key", "b".repeat(64), decision);
+                    repository.append(tenantId, "race-key", "b".repeat(64), decision);
                     return null;
                 }));
 
