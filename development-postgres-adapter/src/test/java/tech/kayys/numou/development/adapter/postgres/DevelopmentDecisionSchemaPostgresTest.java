@@ -16,6 +16,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import tech.kayys.numou.development.application.governance.IdempotencyKeyAlreadyExistsException;
+
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DevelopmentDecisionSchemaPostgresTest {
     private DataSource dataSource;
@@ -63,6 +65,25 @@ class DevelopmentDecisionSchemaPostgresTest {
         assertThrows(SQLException.class, () -> insertIdempotency(tenantA, "request-1", decisionA));
         assertEquals(1, countIdempotency(tenantA, "request-1"));
         assertEquals(1, countIdempotency(tenantB, "request-1"));
+    }
+
+    @Test
+    void idempotencyRepositorySurfacesUniqueRaceForFreshTransactionRecovery() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID decision = insertDecision(tenant, UUID.randomUUID(), null);
+        insertIdempotency(tenant, "race-key", decision);
+
+        var runner = new DevelopmentJdbcTransactionRunner(dataSource);
+        var repository = new JdbcDevelopmentDecisionIdempotencyRepository(runner);
+        var failure = assertThrows(IdempotencyKeyAlreadyExistsException.class,
+                () -> runner.execute(() -> {
+                    repository.append(tech.kayys.numou.foundation.domain.tenant.TenantId.of(tenant.toString()),
+                            "race-key", "b".repeat(64), decision);
+                    return null;
+                }));
+
+        assertNotNull(failure.getCause());
+        assertEquals(1, countIdempotency(tenant, "race-key"));
     }
 
     @Test
