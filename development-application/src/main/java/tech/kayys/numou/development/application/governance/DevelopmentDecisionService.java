@@ -50,14 +50,14 @@ public final class DevelopmentDecisionService {
             throw new SecurityException("A trusted actor is required to record a development decision");
         }
 
-        return transactions.execute(() -> {
+        String digest = payloadDigest(context, command, opinionIds);
+        try {
+            return transactions.execute(() -> {
             DevelopmentGateInstance gate = gates.find(tenantId, command.gateInstanceId())
                     .orElseThrow(() -> new IllegalArgumentException("Gate instance was not found in the active tenant"));
             DevelopmentGateDefinition definition = definitions.find(gate.gateDefinitionId(), gate.gateDefinitionVersion())
                     .orElseThrow(() -> new IllegalStateException("Pinned gate definition revision is unavailable"));
             DecisionAuthority authority = authorization.authorize(context, gate, definition);
-            String digest = payloadDigest(context, command, opinionIds);
-
             var priorCommand = idempotency.find(tenantId, command.idempotencyKey());
             if (priorCommand.isPresent()) {
                 var record = priorCommand.get();
@@ -90,7 +90,23 @@ public final class DevelopmentDecisionService {
             decisions.append(decision);
             idempotency.append(tenantId, command.idempotencyKey(), digest, decision.decisionId());
             return decision;
-        });
+            });
+        } catch (IdempotencyKeyAlreadyExistsException race) {
+            // The competing transaction committed the same key after our initial read.
+            // The failed insert has already caused the JDBC unit of work to roll back;
+            // resolve the winner in a fresh transaction/connection.
+            return transactions.execute(() -> {
+                var winner = idempotency.find(tenantId, command.idempotencyKey())
+                        .orElseThrow(() -> race);
+                if (!winner.payloadDigest().equals(digest)) {
+                    throw new DecisionCommandConflictException(
+                            "Idempotency key was concurrently claimed with a different payload");
+                }
+                return decisions.find(tenantId, winner.decisionId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Idempotency record points to a missing decision"));
+            });
+        }
     }
 
     private static String payloadDigest(ExecutionContext context, RecordDevelopmentDecision command,
