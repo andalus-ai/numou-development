@@ -6,10 +6,11 @@ The PostgreSQL adapter owns durable storage for two application ports:
 
 - GovernanceRepositories.Decisions: immutable DevelopmentDecision snapshots.
 - GovernanceRepositories.Idempotency: immutable command-key to payload-digest/decision mappings.
+- GovernanceRepositories.GateDefinitions: immutable, versioned definition snapshots.
+- GovernanceRepositories.GateInstances: immutable tenant-scoped gate snapshots pinned to definition and source revisions.
+- GovernanceRepositories.ReviewOpinions: immutable tenant/case-scoped review snapshots.
 
-The decision snapshot is stored as JSONB so the full domain fact remains intact, while relational columns expose the fields needed for tenant-scoped keys, gate history, and supersession constraints. The JSON payload is not a substitute for the relational constraints.
-
-Gate definitions, gate instances, and review opinions are not copied into this adapter. Their ports remain separately composed against their owning durable stores.
+Snapshots are stored as JSONB so the full domain facts remain intact, while relational columns expose the fields needed for tenant-scoped keys, gate history, source provenance, and supersession constraints. JSON payloads are not substitutes for relational constraints.
 
 ## Database guarantees
 
@@ -41,6 +42,6 @@ These tests exercise the actual PostgreSQL server configured by the CI service. 
 ## Operational constraints
 
 - Apply the migration through the host's Flyway lifecycle; do not create a second schema migration mechanism.
-- Database uniqueness violations are concurrency arbitration. A losing request should be retried with the same idempotency key; the application service then resolves the committed result or reports a payload conflict.
+- Database uniqueness violations are concurrency arbitration. If two requests pass the initial idempotency lookup concurrently, the losing insert is translated to an application-level idempotency race signal. The failed unit of work is rolled back, then the service opens a fresh transaction and resolves the committed winner by tenant/key. Matching payload digests return the original decision; differing digests produce a command conflict. A missing winner after the uniqueness failure is surfaced rather than silently retried.
 - Do not grant UPDATE/DELETE on these tables to the runtime role. Triggers are a second line of defense, not a reason to grant mutation privileges.
 - RLS is not enabled by this migration because the canonical tenant-session propagation contract has not been wired here. Tenant predicates remain mandatory; RLS may be added as defense in depth once the host's transaction-local tenant setting is standardized.
