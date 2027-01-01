@@ -13,8 +13,15 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+
+import tech.kayys.numou.development.application.governance.IdempotencyKeyAlreadyExistsException;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DevelopmentDecisionSchemaPostgresTest {
@@ -63,6 +70,82 @@ class DevelopmentDecisionSchemaPostgresTest {
         assertThrows(SQLException.class, () -> insertIdempotency(tenantA, "request-1", decisionA));
         assertEquals(1, countIdempotency(tenantA, "request-1"));
         assertEquals(1, countIdempotency(tenantB, "request-1"));
+    }
+
+    @Test
+    void idempotencyRepositorySurfacesUniqueRaceForFreshTransactionRecovery() throws Exception {
+        var tenantId = tech.kayys.numou.foundation.domain.tenant.TenantId.generate();
+        UUID tenant = tenantId.value();
+        UUID decision = insertDecision(tenant, UUID.randomUUID(), null);
+        insertIdempotency(tenant, "race-key", decision);
+
+        var runner = new DevelopmentJdbcTransactionRunner(dataSource);
+        var repository = new JdbcDevelopmentDecisionIdempotencyRepository(runner);
+        var failure = assertThrows(IdempotencyKeyAlreadyExistsException.class,
+                () -> runner.execute(() -> {
+                    repository.append(tenantId, "race-key", "b".repeat(64), decision);
+                    return null;
+                }));
+
+        assertNotNull(failure.getCause());
+        assertEquals(1, countIdempotency(tenant, "race-key"));
+    }
+
+    @Test
+    void concurrentIdempotencyClaimsResolveTheCommittedWinnerAcrossConnections() throws Exception {
+        var tenantId = tech.kayys.numou.foundation.domain.tenant.TenantId.generate();
+        UUID tenant = tenantId.value();
+        UUID decisionA = insertDecision(tenant, UUID.randomUUID(), null);
+        UUID decisionB = insertDecision(tenant, UUID.randomUUID(), null);
+
+        var runner = new DevelopmentJdbcTransactionRunner(dataSource);
+        var repository = new JdbcDevelopmentDecisionIdempotencyRepository(runner);
+        var barrier = new CyclicBarrier(2);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<tech.kayys.numou.development.application.governance.GovernanceRepositories.IdempotencyRecord> first =
+                    workers.submit(() -> claimAndResolve(runner, repository, tenantId, barrier,
+                            "concurrent-key", "a".repeat(64), decisionA));
+            Future<tech.kayys.numou.development.application.governance.GovernanceRepositories.IdempotencyRecord> second =
+                    workers.submit(() -> claimAndResolve(runner, repository, tenantId, barrier,
+                            "concurrent-key", "b".repeat(64), decisionB));
+
+            var firstWinner = first.get(15, TimeUnit.SECONDS);
+            var secondWinner = second.get(15, TimeUnit.SECONDS);
+
+            assertEquals(firstWinner, secondWinner,
+                    "both callers must resolve the same committed idempotency winner");
+            assertTrue(firstWinner.payloadDigest().equals("a".repeat(64))
+                            || firstWinner.payloadDigest().equals("b".repeat(64)));
+            assertEquals(1, countIdempotency(tenant, "concurrent-key"));
+        } finally {
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS),
+                    "concurrency test workers must terminate");
+        }
+    }
+
+    private tech.kayys.numou.development.application.governance.GovernanceRepositories.IdempotencyRecord
+            claimAndResolve(DevelopmentJdbcTransactionRunner runner,
+                    JdbcDevelopmentDecisionIdempotencyRepository repository,
+                    tech.kayys.numou.foundation.domain.tenant.TenantId tenantId,
+                    CyclicBarrier barrier, String key, String digest, UUID decisionId) {
+        try {
+            runner.execute(() -> {
+                try {
+                    barrier.await(10, TimeUnit.SECONDS);
+                } catch (Exception failure) {
+                    throw new IllegalStateException("Concurrent idempotency claims did not rendezvous", failure);
+                }
+                repository.append(tenantId, key, digest, decisionId);
+                return null;
+            });
+        } catch (IdempotencyKeyAlreadyExistsException expectedRace) {
+            // The failed transaction has rolled back; resolve only from a fresh transaction.
+        }
+
+        return runner.execute(() -> repository.find(tenantId, key)
+                .orElseThrow(() -> new IllegalStateException("Committed idempotency winner was not found")));
     }
 
     @Test

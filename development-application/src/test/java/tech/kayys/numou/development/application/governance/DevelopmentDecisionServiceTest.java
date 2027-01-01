@@ -61,6 +61,17 @@ class DevelopmentDecisionServiceTest {
     }
 
     @Test
+    void recoversWhenAnotherTransactionClaimsTheIdempotencyKey() {
+        var fixture = new Fixture();
+        fixture.simulateConcurrentClaim = true;
+        var result = fixture.service().record(fixture.context(), fixture.command("request-race"));
+
+        assertEquals(1, fixture.savedDecisions.size());
+        assertEquals(1, fixture.idempotencyRows.size());
+        assertEquals(result.decisionId(), fixture.idempotencyRows.values().iterator().next().decisionId());
+    }
+
+    @Test
     void rejectsMissingTenantAndAnonymousActorBeforePersistence() {
         var fixture = new Fixture();
         var service = fixture.service();
@@ -106,6 +117,7 @@ class DevelopmentDecisionServiceTest {
                 feasibility, NOW.plusSeconds(6));
         final Map<UUID, DevelopmentDecision> savedDecisions = new HashMap<>();
         final Map<String, GovernanceRepositories.IdempotencyRecord> idempotencyRows = new HashMap<>();
+        boolean simulateConcurrentClaim;
 
         ExecutionContext context() {
             return ExecutionContext.builder().tenantId(tenant).actorId(ActorId.of("user-1"))
@@ -148,9 +160,16 @@ class DevelopmentDecisionServiceTest {
                             return Optional.ofNullable(idempotencyRows.get(tenantId + ":" + key));
                         }
                         @Override public void append(TenantId tenantId, String key, String digest, UUID decisionId) {
+                            if (simulateConcurrentClaim) {
+                                simulateConcurrentClaim = false;
+                                idempotencyRows.put(tenantId + ":" + key,
+                                        new GovernanceRepositories.IdempotencyRecord(digest, decisionId));
+                                throw new IdempotencyKeyAlreadyExistsException(
+                                        "Simulated competing transaction committed first", null);
+                            }
                             if (idempotencyRows.putIfAbsent(tenantId + ":" + key,
                                     new GovernanceRepositories.IdempotencyRecord(digest, decisionId)) != null) {
-                                throw new IllegalStateException("Duplicate idempotency key");
+                                throw new IdempotencyKeyAlreadyExistsException("Duplicate idempotency key", null);
                             }
                         }
                     },

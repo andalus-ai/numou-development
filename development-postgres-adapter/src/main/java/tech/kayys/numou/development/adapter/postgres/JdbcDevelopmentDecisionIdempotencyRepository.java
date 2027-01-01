@@ -3,6 +3,7 @@ package tech.kayys.numou.development.adapter.postgres;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import tech.kayys.numou.development.application.governance.GovernanceRepositories;
+import tech.kayys.numou.development.application.governance.IdempotencyKeyAlreadyExistsException;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
 import java.util.Objects;
@@ -51,21 +52,38 @@ public class JdbcDevelopmentDecisionIdempotencyRepository implements GovernanceR
         if (payloadDigest == null || !payloadDigest.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("payloadDigest must be a lowercase SHA-256 hex digest");
         }
-        transactions.withConnection(connection -> {
-            String sql = """
-                    INSERT INTO development_decision_idempotency
-                        (tenant_id, idempotency_key, payload_digest, decision_id)
-                    VALUES (?, ?, ?, ?)
-                    """;
-            try (var statement = connection.prepareStatement(sql)) {
-                statement.setObject(1, tenantId.value());
-                statement.setString(2, key);
-                statement.setString(3, payloadDigest);
-                statement.setObject(4, decisionId);
-                statement.executeUpdate();
+        try {
+            transactions.withConnection(connection -> {
+                String sql = """
+                        INSERT INTO development_decision_idempotency
+                            (tenant_id, idempotency_key, payload_digest, decision_id)
+                        VALUES (?, ?, ?, ?)
+                        """;
+                try (var statement = connection.prepareStatement(sql)) {
+                    statement.setObject(1, tenantId.value());
+                    statement.setString(2, key);
+                    statement.setString(3, payloadDigest);
+                    statement.setObject(4, decisionId);
+                    statement.executeUpdate();
+                }
+                return null;
+            });
+        } catch (IllegalStateException persistenceFailure) {
+            if (hasUniqueViolation(persistenceFailure)) {
+                throw new IdempotencyKeyAlreadyExistsException(
+                        "Tenant-scoped idempotency key was claimed concurrently", persistenceFailure);
             }
-            return null;
-        });
+            throw persistenceFailure;
+        }
+    }
+
+    private static boolean hasUniqueViolation(Throwable failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void requireKey(String key) {
