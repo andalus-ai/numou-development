@@ -32,12 +32,12 @@ PostgreSQL integration tests cover:
 - rollback of multiple writes made through the shared connection;
 - nested failure marking the outer transaction rollback-only;
 - successful commit of multiple writes;
-- tenant-scoped idempotency uniqueness;
+- tenant-scoped idempotency uniqueness;\n- two concurrent PostgreSQL transactions claiming the same tenant/key, with both callers resolving the single committed winner after the losing transaction rolls back;
 - one-successor supersession uniqueness;
 - append-only decision and idempotency records;
 - tenant-qualified decision lookup predicates.
 
-These tests exercise the actual PostgreSQL server configured by the CI service. They do not yet test concurrent application-service retries with real gate/review repository adapters; those remain follow-up work.
+These tests exercise the actual PostgreSQL server configured by the CI service. The concurrent claim test exercises the real PostgreSQL uniqueness race and fresh-transaction winner lookup, but it does not yet run two complete DevelopmentDecisionService calls with real gate/review repository adapters; that end-to-end application-service test remains follow-up work.
 
 ## Operational constraints
 
