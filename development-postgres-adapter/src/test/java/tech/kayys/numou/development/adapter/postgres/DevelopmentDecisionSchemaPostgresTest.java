@@ -36,7 +36,7 @@ import tech.kayys.numou.development.domain.governance.GateApprovalPolicy;
 import tech.kayys.numou.development.domain.governance.GateDecisionOutcome;
 import tech.kayys.numou.development.domain.opportunity.DevelopmentOpportunity;
 import tech.kayys.numou.foundation.application.context.ActorId;
-import tech.kayys.numou.foundation.application.context.ExecutionContext;
+import tech.kayys.numou.foundation.application.context.ExecutionContext;\nimport tech.kayys.numou.foundation.domain.tenant.TenantId;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
