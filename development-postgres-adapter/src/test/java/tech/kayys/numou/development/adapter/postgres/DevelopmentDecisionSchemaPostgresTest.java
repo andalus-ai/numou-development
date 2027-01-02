@@ -13,6 +13,31 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import tech.kayys.numou.development.application.governance.DecisionAuthority;
+import tech.kayys.numou.development.application.governance.DevelopmentDecisionService;
+import tech.kayys.numou.development.application.governance.GovernanceRepositories;
+import tech.kayys.numou.development.application.governance.RecordDevelopmentDecision;
+import tech.kayys.numou.development.domain.feasibility.EvidenceReference;
+import tech.kayys.numou.development.domain.feasibility.FeasibilityCase;
+import tech.kayys.numou.development.domain.feasibility.FeasibilityScenario;
+import tech.kayys.numou.development.domain.feasibility.FeasibilityStatus;
+import tech.kayys.numou.development.domain.feasibility.ReviewChannel;
+import tech.kayys.numou.development.domain.feasibility.ReviewOpinion;
+import tech.kayys.numou.development.domain.feasibility.ReviewOutcome;
+import tech.kayys.numou.development.domain.governance.DevelopmentGateDefinition;
+import tech.kayys.numou.development.domain.governance.DevelopmentGateInstance;
+import tech.kayys.numou.development.domain.governance.GateApprovalPolicy;
+import tech.kayys.numou.development.domain.governance.GateDecisionOutcome;
+import tech.kayys.numou.development.domain.opportunity.DevelopmentOpportunity;
+import tech.kayys.numou.foundation.application.context.ActorId;
+import tech.kayys.numou.foundation.application.context.ExecutionContext;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -146,6 +171,102 @@ class DevelopmentDecisionSchemaPostgresTest {
 
         return runner.execute(() -> repository.find(tenantId, key)
                 .orElseThrow(() -> new IllegalStateException("Committed idempotency winner was not found")));
+    }
+
+    @Test
+    void concurrentDecisionServiceCallsReturnOnePersistedDecision() throws Exception {
+        TenantId tenantId = TenantId.generate();
+        Instant base = Instant.parse("2026-12-28T00:00:00Z");
+        var opportunity = DevelopmentOpportunity.capture(tenantId, "Concurrency opportunity", "Assessment", base);
+        UUID evidenceId = UUID.randomUUID();
+        var evidence = new EvidenceReference(evidenceId, "document", "technical-report",
+                "technical-report-1", "revision-1", "sha256:concurrency", base, Optional.empty());
+        var opinion = new ReviewOpinion(UUID.randomUUID(), "reviewer:concurrency",
+                ReviewChannel.TECHNICAL, ReviewOutcome.ACCEPTABLE, "Reviewed", "criteria-1", 1,
+                List.of(evidenceId), base.plusSeconds(4));
+        var feasibility = FeasibilityCase.open(tenantId, opportunity.id(), base)
+                .addScenario(new FeasibilityScenario(UUID.randomUUID(), 1, "Base",
+                        Map.of("yield", "estimate")), base.plusSeconds(1))
+                .addEvidence(evidence, base.plusSeconds(2))
+                .transitionTo(FeasibilityStatus.IN_REVIEW, base.plusSeconds(3))
+                .recordReviewOpinion(opinion)
+                .transitionTo(FeasibilityStatus.REVIEWED, base.plusSeconds(5));
+        var definition = new DevelopmentGateDefinition(UUID.randomUUID(), "FEASIBILITY_APPROVAL", 1,
+                "default", "criteria-1", Set.of("technical-report"), Set.of("approver"),
+                GateApprovalPolicy.permissive(), null);
+        var gate = DevelopmentGateInstance.open(definition, opportunity, feasibility, base.plusSeconds(6));
+
+        var runner = new DevelopmentJdbcTransactionRunner(dataSource);
+        var snapshots = new GovernanceSnapshotJsonCodec(new ObjectMapper());
+        var decisionCodec = new DevelopmentDecisionJsonCodec(new ObjectMapper());
+        var gateDefinitions = new JdbcDevelopmentGateDefinitionRepository(runner, snapshots);
+        var gateInstances = new JdbcDevelopmentGateInstanceRepository(runner, snapshots);
+        var reviewOpinions = new JdbcDevelopmentReviewOpinionRepository(runner, snapshots);
+        var decisions = new JdbcDevelopmentDecisionRepository(runner, decisionCodec);
+        var jdbcIdempotency = new JdbcDevelopmentDecisionIdempotencyRepository(runner);
+
+        runner.execute(() -> {
+            gateDefinitions.append(definition);
+            gateInstances.append(gate);
+            reviewOpinions.append(tenantId, feasibility.id().value(), opinion);
+            return null;
+        });
+
+        var firstLookupBarrier = new CyclicBarrier(2);
+        ThreadLocal<Boolean> firstLookup = ThreadLocal.withInitial(() -> true);
+        GovernanceRepositories.Idempotency synchronizedIdempotency = new GovernanceRepositories.Idempotency() {
+            @Override
+            public Optional<GovernanceRepositories.IdempotencyRecord> find(TenantId tenant, String key) {
+                Optional<GovernanceRepositories.IdempotencyRecord> existing =
+                        jdbcIdempotency.find(tenant, key);
+                if (firstLookup.get()) {
+                    firstLookup.set(false);
+                    try {
+                        firstLookupBarrier.await(10, TimeUnit.SECONDS);
+                    } catch (Exception failure) {
+                        throw new IllegalStateException("Concurrent service calls did not complete their initial idempotency lookup", failure);
+                    }
+                }
+                return existing;
+            }
+
+            @Override
+            public void append(TenantId tenant, String key, String digest, UUID decisionId) {
+                jdbcIdempotency.append(tenant, key, digest, decisionId);
+            }
+        };
+        var service = new DevelopmentDecisionService(runner, gateInstances, gateDefinitions, reviewOpinions,
+                decisions, synchronizedIdempotency,
+                (context, openedGate, pinnedDefinition) ->
+                        new DecisionAuthority("authority:concurrency-test", List.of("approver")));
+        var command = new RecordDevelopmentDecision(gate.instanceId(), GateDecisionOutcome.APPROVED,
+                "Approved against concurrent pinned baseline", List.of(), List.of(opinion.opinionId()),
+                Optional.empty(), "service-concurrency-key");
+        var context = ExecutionContext.builder().tenantId(tenantId).actorId(ActorId.of("user-concurrency"))
+                .now(base.plusSeconds(10)).build();
+
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<UUID> first = workers.submit(() -> service.record(context, command).decisionId());
+            Future<UUID> second = workers.submit(() -> service.record(context, command).decisionId());
+            UUID firstDecision = first.get(20, TimeUnit.SECONDS);
+            UUID secondDecision = second.get(20, TimeUnit.SECONDS);
+
+            assertEquals(firstDecision, secondDecision,
+                    "both application calls must return the same immutable decision");
+            assertEquals(1, countDecisionForTenant(tenantId.value()));
+            assertEquals(1, countIdempotency(tenantId.value(), "service-concurrency-key"));
+            assertTrue(decisions.find(tenantId, firstDecision).isPresent());
+        } finally {
+            firstLookup.remove();
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS),
+                    "service concurrency workers must terminate");
+        }
+    }
+
+    private int countDecisionForTenant(UUID tenant) throws Exception {
+        return count("SELECT count(*) FROM development_decision WHERE tenant_id = '" + tenant + "'");
     }
 
     @Test
