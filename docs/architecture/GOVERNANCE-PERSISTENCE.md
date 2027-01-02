@@ -32,7 +32,9 @@ PostgreSQL integration tests cover:
 - rollback of multiple writes made through the shared connection;
 - nested failure marking the outer transaction rollback-only;
 - successful commit of multiple writes;
-- tenant-scoped idempotency uniqueness;\n- two concurrent PostgreSQL transactions claiming the same tenant/key, with both callers resolving the single committed winner after the losing transaction rolls back;\n- two concurrent `DevelopmentDecisionService` calls using the real gate, definition, review, decision and idempotency repositories, with the losing decision insert rolled back and both callers returning the same persisted decision;
+- tenant-scoped idempotency uniqueness;
+- two concurrent PostgreSQL transactions claiming the same tenant/key, with both callers resolving the single committed winner after the losing transaction rolls back;
+- two concurrent `DevelopmentDecisionService` calls using the real gate, definition, review, decision and idempotency repositories, with the losing decision insert rolled back and both callers returning the same persisted decision;
 - one-successor supersession uniqueness;
 - append-only decision and idempotency records;
 - tenant-qualified decision lookup predicates.
