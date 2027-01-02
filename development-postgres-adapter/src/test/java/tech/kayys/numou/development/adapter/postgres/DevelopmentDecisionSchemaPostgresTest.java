@@ -217,15 +217,17 @@ class DevelopmentDecisionSchemaPostgresTest {
         GovernanceRepositories.Idempotency synchronizedIdempotency = new GovernanceRepositories.Idempotency() {
             @Override
             public Optional<GovernanceRepositories.IdempotencyRecord> find(TenantId tenant, String key) {
+                Optional<GovernanceRepositories.IdempotencyRecord> existing =
+                        jdbcIdempotency.find(tenant, key);
                 if (firstLookup.get()) {
                     firstLookup.set(false);
                     try {
                         firstLookupBarrier.await(10, TimeUnit.SECONDS);
                     } catch (Exception failure) {
-                        throw new IllegalStateException("Concurrent service calls did not reach idempotency lookup", failure);
+                        throw new IllegalStateException("Concurrent service calls did not complete their initial idempotency lookup", failure);
                     }
                 }
-                return jdbcIdempotency.find(tenant, key);
+                return existing;
             }
 
             @Override
